@@ -6,18 +6,48 @@ export const BACKEND_MOOD_MAP = {
   "Neutral": "Neutral",
   "Love": "Happy",
   "Motivated": "Motivated",
-  "Lonely": "Sad",
-  "Overwhelmed": "Stressed",
+  "Lonely": "Lonely",
+  "Overwhelmed": "Overwhelmed",
   "Angry": "Angry",
-  "Grateful": "Calm",
+  "Grateful": "Grateful",
   "Tired": "Tired",
 };
 
+// Rich 24-Emotion Taxonomy
 export const MOOD_LIST = [
-  "Happy", "Neutral", "Sad", "Angry", "Anxious",
-  "Stressed", "Excited", "Motivated", "Tired", "Calm"
+  "Happy", "Excited", "Calm", "Motivated", "Confident", "Grateful",
+  "Neutral", "Curious", "Confused", "Frustrated", "Angry", "Anxious",
+  "Fearful", "Stressed", "Overwhelmed", "Lonely", "Sad", "Disappointed",
+  "Hopeful", "Embarrassed", "Playful", "Sarcastic", "Tired", "Mixed"
 ];
 
+// Language Detection: English, Hindi (Devanagari), Hinglish (Romanized Hindi)
+export const detectLanguage = (text) => {
+  if (!text) return "English";
+  const clean = text.toLowerCase();
+
+  // Devanagari script regex
+  if (/[\u0900-\u097F]/.test(text)) return "Hindi";
+
+  // Hinglish indicators
+  const hinglishWords = [
+    "bc", "mc", "bsdk", "gandu", "bhosdike", "chutiya", "yaar", "yaaro", "bhai",
+    "dimag", "kharab", "kya", "hai", "ho", "raha", "rahi", "gaya", "gayi", "bhi",
+    "karo", "kisi", "mujh", "tujh", "mera", "meri", "tere", "teri", "bahut", "bohot",
+    "sala", "saala", "pagal", "kuch", "sab", "ab", "kab", "tab", "nahi", "nhi", "pata",
+    "samajh", "batao", "sun", "apna", "apni", "kaun", "kahan", "kaise", "hain", "hoga"
+  ];
+
+  const words = clean.split(/\s+/);
+  const hinglishCount = words.filter(w => hinglishWords.includes(w.replace(/[^a-z*]/g, ""))).length;
+  if (hinglishCount >= 1 || /dimag kharab|tension ho|mood kharab|yaar bc|bc kya/.test(clean)) {
+    return "Hinglish";
+  }
+
+  return "English";
+};
+
+// Factual / Technical Query Check
 export const isTechnicalOrFactual = (text) => {
   if (!text) return true;
   const clean = text.toLowerCase().trim();
@@ -27,7 +57,7 @@ export const isTechnicalOrFactual = (text) => {
     "equation", "formula", "translate", "translation", "meaning", "define", "what is",
     "how to write", "solve", "factorial", "algorithm", "json", "object", "array",
     "variable", "typescript", "c++", "java", "coding", "programming", "debugging",
-    "what time", "how do i", "sort an array", "where is", "who is", "explain"
+    "what time", "how do i", "sort an array", "where is", "who is", "explain", "install"
   ];
   const hasTech = techKeywords.some(kw => clean.includes(kw));
   const personalPronouns = ["i", "me", "my", "myself", "feel", "feeling", "am", "was", "want", "wish", "hate", "love", "sad", "happy", "stress", "anxious", "tired", "excited", "upset"];
@@ -38,95 +68,159 @@ export const isTechnicalOrFactual = (text) => {
   return hasTech && !hasPersonal;
 };
 
-// Contextual Emotion Keywords with High Primary Confidence (75-88%)
-const EMOTION_DICTIONARY = {
-  Anxious: {
-    phrases: ["anxious", "kinda anxious", "kind of anxious", "nervous", "scared", "fear", "afraid", "panic", "panicking", "worried", "worry", "unsettled", "freaking out", "terrified"],
-    score: 82,
-    secondary: { Stressed: 45, Neutral: 15, Sad: 10 }
-  },
-  Angry: {
-    phrases: ["angry", "furious", "mad", "pissed", "pissed off", "fuck off", "shut it down", "hate you", "irritated", "annoyed", "frustrated", "dammit"],
-    score: 88,
-    secondary: { Stressed: 50, Neutral: 10, Sad: 15 }
-  },
-  Sad: {
-    phrases: ["sad", "unhappy", "cry", "crying", "tears", "lonely", "alone", "heartbroken", "grief", "hopeless", "depressed", "depression", "worthless"],
-    score: 85,
-    secondary: { Tired: 40, Neutral: 15, Anxious: 20 }
-  },
-  Stressed: {
-    phrases: ["stressed", "stress", "overwhelmed", "pressure", "deadlines", "exam", "exams", "burnout", "burnt out", "too much"],
-    score: 82,
-    secondary: { Anxious: 48, Tired: 35, Neutral: 15 }
-  },
-  Happy: {
-    phrases: ["happy", "glad", "joy", "cheerful", "good", "great", "wonderful", "awesome", "amazing", "love this", "so happy", "smiling"],
-    score: 84,
-    secondary: { Calm: 45, Excited: 35, Neutral: 10 }
-  },
-  Excited: {
-    phrases: ["excited", "thrilled", "hype", "super excited", "eager"],
-    score: 85,
-    secondary: { Happy: 50, Motivated: 40, Neutral: 10 }
-  },
-  Motivated: {
-    phrases: ["motivated", "determined", "focus", "focused", "build", "create", "achieve", "success"],
-    score: 80,
-    secondary: { Excited: 40, Happy: 35, Neutral: 15 }
-  },
-  Tired: {
-    phrases: ["tired", "exhausted", "sleepy", "drained", "fatigue", "burnt out", "can't sleep", "so tired"],
-    score: 80,
-    secondary: { Sad: 35, Neutral: 20 }
-  },
-  Calm: {
-    phrases: ["calm", "peaceful", "relaxed", "gratitude", "thankful", "blessed", "steady", "chill"],
-    score: 80,
-    secondary: { Neutral: 30, Happy: 25 }
+// Contextual Profanity & Slang Parser
+const parseProfanityContext = (text) => {
+  if (!text) return { hasProfanity: false, intent: "Normal", profanityType: "None", profanityCount: 0 };
+  const clean = text.toLowerCase();
+  
+  // Masked or explicit profanity regex matcher
+  const profanityMatches = clean.match(/\b(bc|b\*c|mc|m\*c|bsdk|bhosdike|chutiya|ch\*tiya|fuck|fck|fucck|gandu|g@ndu|saala|sala|pissed|shit)\b/gi) || [];
+  const hasProfanity = profanityMatches.length > 0;
+  const profanityCount = profanityMatches.length;
+
+  if (!hasProfanity) {
+    return { hasProfanity: false, intent: "Normal", profanityType: "None", profanityCount: 0 };
   }
+
+  // Explicit Hostile Anger check
+  const hostileRegex = /\b(fuck off|shut it down|shut up|get lost|hate you|kill you|destroy|shut the fuck up)\b/i;
+  if (hostileRegex.test(clean)) {
+    return { hasProfanity: true, intent: "Direct Insult", profanityType: "Aggression", profanityCount };
+  }
+
+  // Reported speech (e.g. "usne mujhe bc bola")
+  if (/\b(said|called|bola|kaha|bol rha|bol rhi)\b/.test(clean)) {
+    return { hasProfanity: true, intent: "Reported Speech", profanityType: "Quoted", profanityCount };
+  }
+
+  // Frustration vs Venting
+  if (clean.includes("dimag kharab") || clean.includes("kya bakwas") || clean.includes("mood kharab")) {
+    return { hasProfanity: true, intent: "Venting", profanityType: "Frustration", profanityCount };
+  }
+
+  // Casual cussing defaults to Playful / Conversational Banter!
+  return { hasProfanity: true, intent: "Joking", profanityType: "Playful Banter", profanityCount };
 };
 
-// Check for negation (e.g. "not anxious")
-const isNegated = (cleanText, phrase) => {
-  const negations = ["not ", "n't ", "no longer ", "never ", "dont ", "don't "];
-  const idx = cleanText.indexOf(phrase);
-  if (idx !== -1) {
-    const preceding = cleanText.substring(Math.max(0, idx - 20), idx);
-    return negations.some(neg => preceding.includes(neg));
+// Advanced Contextual Multilingual Emotion Dictionary
+const MULTILINGUAL_EMOTION_DICT = {
+  Anxious: {
+    phrases: ["anxious", "kinda anxious", "kind of anxious", "nervous", "scared", "fear", "afraid", "panic", "panicking", "worried", "worry", "unsettled", "freaking out", "terrified", "tension ho rahi", "tension", "darr lag raha"],
+    score: 84
+  },
+  Frustrated: {
+    phrases: ["dimag kharab", "kya bakwas", "frustrated", "annoyed", "irritated", "mkc ye", "done with everything", "mood kharab", "fed up"],
+    score: 86
+  },
+  Angry: {
+    phrases: ["fuck off", "shut it down", "shut up", "get lost", "hate you", "shut the fuck up", "furious", "raging"],
+    score: 90
+  },
+  Playful: {
+    phrases: ["bc", "bsdk", "gandu", "chutiya", "yaar bc", "bsdk 😂", "gandu 😂", "tu pagal hai", "abe gandu", "lol", "lmao", "just kidding", "joke tha", "mzak", "fuck yeah", "fck"],
+    score: 85
+  },
+  Sad: {
+    phrases: ["sad", "unhappy", "cry", "crying", "tears", "lonely", "alone", "heartbroken", "grief", "hopeless", "depressed", "depression", "worthless", "dukhi", "dukh"],
+    score: 86
+  },
+  Stressed: {
+    phrases: ["stressed", "stress", "overwhelmed", "pressure", "deadlines", "exam", "exams", "burnout", "burnt out", "too much work", "bohot kaam"],
+    score: 84
+  },
+  Overwhelmed: {
+    phrases: ["overwhelmed", "can't handle", "too much", "bohot jyada"],
+    score: 85
+  },
+  Happy: {
+    phrases: ["happy", "glad", "joy", "cheerful", "good", "great", "wonderful", "awesome", "amazing", "love this", "so happy", "smiling", "bohot khush", "khush"],
+    score: 85
+  },
+  Excited: {
+    phrases: ["excited", "thrilled", "hype", "super excited", "eager", "maza aa gaya"],
+    score: 88
+  },
+  Motivated: {
+    phrases: ["motivated", "determined", "focus", "focused", "build", "create", "achieve", "success", "karna hai"],
+    score: 82
+  },
+  Calm: {
+    phrases: ["calm", "peaceful", "relaxed", "gratitude", "thankful", "blessed", "steady", "chill", "sukoon"],
+    score: 80
+  },
+  Lonely: {
+    phrases: ["lonely", "alone", "akela", "akeli", "no one"],
+    score: 85
+  },
+  Confused: {
+    phrases: ["confused", "samajh nahi aa raha", "kya karu", "not sure", "pata nahi"],
+    score: 80
+  },
+  Hopeful: {
+    phrases: ["hopeful", "hoping", "sab thik hoga", "optimistic", "looking forward"],
+    score: 82
+  },
+  Disappointed: {
+    phrases: ["disappointed", "let down", "expectation", "umeed nahi thi"],
+    score: 84
+  },
+  Tired: {
+    phrases: ["tired", "exhausted", "sleepy", "drained", "fatigue", "burnt out", "can't sleep", "so tired", "thak gaya", "thak gayi"],
+    score: 82
   }
-  return false;
 };
 
 /**
- * LAYER 1: Current Emotion (100% driven by the LATEST user message)
- * Does NOT average history and does NOT default to Neutral if emotions are stated.
+ * Calculates Current Emotion purely from the LATEST user message.
  */
 export const calculateCurrentMessageEmotion = (text, backendMoodHint) => {
   const confidences = {};
   MOOD_LIST.forEach(m => confidences[m] = 0);
 
+  const lang = detectLanguage(text);
+  const profanityData = parseProfanityContext(text);
+
   if (!text || isTechnicalOrFactual(text)) {
-    confidences.Neutral = 85;
-    confidences.Calm = 15;
+    confidences.Neutral = 88;
+    confidences.Calm = 12;
     return {
       emotion: "Neutral",
-      confidence: 85,
+      confidence: 88,
       confidences,
-      reason: "Detected factual or neutral inquiry from your latest message."
+      language: lang,
+      intent: "Question",
+      toxicity: "Low",
+      profanityDetected: false,
+      reason: "Factual or informational inquiry detected."
     };
   }
 
   const cleanText = text.toLowerCase().trim();
 
-  // Check explicit emotion match
+  // Explicit Playful Context Overrides (e.g. profanity with laughter)
+  if (profanityData.profanityType === "Playful Banter") {
+    confidences.Playful = 86;
+    confidences.Happy = 40;
+    confidences.Neutral = 10;
+    return {
+      emotion: "Playful",
+      confidence: 86,
+      confidences: normalizeConfidences(confidences),
+      language: lang,
+      intent: "Joking",
+      toxicity: "Low",
+      profanityDetected: true,
+      reason: "Playful banter detected with light profanity and laughter."
+    };
+  }
+
   let matchedEmotion = null;
   let highestScore = 0;
   let matchedPhrase = "";
 
-  Object.entries(EMOTION_DICTIONARY).forEach(([emotion, data]) => {
+  Object.entries(MULTILINGUAL_EMOTION_DICT).forEach(([emotion, data]) => {
     for (const phrase of data.phrases) {
-      if (cleanText.includes(phrase) && !isNegated(cleanText, phrase)) {
+      if (cleanText.includes(phrase)) {
         if (data.score > highestScore) {
           highestScore = data.score;
           matchedEmotion = emotion;
@@ -136,51 +230,58 @@ export const calculateCurrentMessageEmotion = (text, backendMoodHint) => {
     }
   });
 
-  // Handle Backend Hint if no local phrase hit
   if (!matchedEmotion && backendMoodHint && BACKEND_MOOD_MAP[backendMoodHint] && BACKEND_MOOD_MAP[backendMoodHint] !== "Neutral") {
     matchedEmotion = BACKEND_MOOD_MAP[backendMoodHint];
-    highestScore = 75;
+    highestScore = 78;
     matchedPhrase = backendMoodHint.toLowerCase();
   }
 
   if (matchedEmotion) {
     confidences[matchedEmotion] = highestScore;
-    const secondaryData = EMOTION_DICTIONARY[matchedEmotion]?.secondary || {};
 
-    let assignedSum = highestScore;
-    Object.entries(secondaryData).forEach(([secMood, secScore]) => {
-      confidences[secMood] = secScore;
-      assignedSum += secScore;
-    });
+    // Toxicity determination
+    let toxicity = "Low";
+    if (profanityData.intent === "Direct Insult") toxicity = "High";
+    else if (profanityData.intent === "Venting") toxicity = "Medium";
 
-    // Fill remaining small percentages across other moods
-    const remainingPool = Math.max(0, 100 - (highestScore / 1.5));
-    MOOD_LIST.forEach(m => {
-      if (m !== matchedEmotion && !secondaryData[m]) {
-        confidences[m] = Math.round(Math.random() * 5);
-      }
-    });
+    let calculatedIntent = profanityData.intent !== "Normal" ? profanityData.intent : "Statement";
+    if (cleanText.endsWith("?") || cleanText.includes("kya") || cleanText.includes("how") || cleanText.includes("what")) {
+      if (calculatedIntent === "Statement") calculatedIntent = "Support Seeking";
+    }
 
-    // Normalize so all add up to 100% cleanly
-    const finalNormalized = normalizeConfidences(confidences);
+    // Assign realistic secondary values
+    if (matchedEmotion === "Anxious") confidences.Stressed = 48;
+    if (matchedEmotion === "Frustrated") confidences.Angry = 45;
+    if (matchedEmotion === "Happy") confidences.Excited = 42;
+    if (matchedEmotion === "Sad") confidences.Lonely = 40;
+
+    const normalized = normalizeConfidences(confidences);
 
     return {
       emotion: matchedEmotion,
-      confidence: finalNormalized[matchedEmotion],
-      confidences: finalNormalized,
-      reason: `User directly expressed feeling ${matchedEmotion.toLowerCase()} ("${matchedPhrase}").`
+      confidence: normalized[matchedEmotion],
+      confidences: normalized,
+      language: lang,
+      intent: calculatedIntent,
+      toxicity,
+      profanityDetected: profanityData.hasProfanity,
+      reason: `Detected ${matchedEmotion} (${lang}) because user expressed "${matchedPhrase}".`
     };
   }
 
-  // Fallback for conversational text without explicit keywords
-  confidences.Neutral = 60;
+  // Fallback for conversational text without explicit match
+  confidences.Neutral = 65;
   confidences.Calm = 25;
-  confidences.Happy = 15;
+  confidences.Happy = 10;
   return {
     emotion: "Neutral",
-    confidence: 60,
+    confidence: 65,
     confidences: normalizeConfidences(confidences),
-    reason: "Your latest message contains a balanced conversational tone."
+    language: lang,
+    intent: "Statement",
+    toxicity: "Low",
+    profanityDetected: profanityData.hasProfanity,
+    reason: "Balanced conversational statement."
   };
 };
 
@@ -209,10 +310,7 @@ export const normalizeConfidences = (rawMap) => {
 };
 
 /**
- * Analyzes entire chat message history to produce:
- * 1. Current Emotion (Latest message 100%)
- * 2. Conversation Trend (Recent 5-10 user turns)
- * 3. Baseline Mood (Long-term baseline)
+ * Main Analyzer analyzing entire chat history for 3 layers + rich meta analytics.
  */
 export const analyzeMoodAndIntensity = (text, backendMoodHint, previousMoodState, messageHistory = []) => {
   let userMessages = (messageHistory || [])
@@ -225,15 +323,33 @@ export const analyzeMoodAndIntensity = (text, backendMoodHint, previousMoodState
 
   const latestText = userMessages.length > 0 ? userMessages[userMessages.length - 1] : text;
 
-  // 1. LAYER 1: CURRENT EMOTION (Purely latest message)
+  // 1. Current Emotion (Latest Message Driven)
   const currentLayer = calculateCurrentMessageEmotion(latestText, backendMoodHint);
+
+  const allLayerScores = userMessages.map(msg => calculateCurrentMessageEmotion(msg, backendMoodHint));
+
+  // Cumulative Profanity Density & Toxicity Escalation
+  const recentProfanityCounts = userMessages.slice(-5).reduce((acc, msg) => {
+    return acc + parseProfanityContext(msg).profanityCount;
+  }, 0);
+
+  let cumulativeToxicity = "Low";
+  if (currentLayer.intent === "Direct Insult" || recentProfanityCounts >= 5) {
+    cumulativeToxicity = "High";
+  } else if (recentProfanityCounts >= 2 || currentLayer.intent === "Venting") {
+    cumulativeToxicity = "Medium";
+  }
 
   if (userMessages.length === 0) {
     return {
       currentEmotion: currentLayer.emotion,
       currentEmotionConfidence: currentLayer.confidence,
       reason: currentLayer.reason,
-      conversationTrend: "Balanced Baseline",
+      language: currentLayer.language,
+      intent: currentLayer.intent,
+      toxicity: cumulativeToxicity,
+      profanityDetected: currentLayer.profanityDetected,
+      conversationTrend: "Steady Baseline",
       baselineMood: "Neutral",
       currentMood: currentLayer.emotion,
       confidences: currentLayer.confidences,
@@ -242,10 +358,7 @@ export const analyzeMoodAndIntensity = (text, backendMoodHint, previousMoodState
     };
   }
 
-  // Score all user messages
-  const allLayerScores = userMessages.map(msg => calculateCurrentMessageEmotion(msg, backendMoodHint));
-
-  // 2. LAYER 2: CONVERSATION TREND (Last 5-10 turns)
+  // 2. Conversation Trend (Recent 10 turns)
   const recentScores = allLayerScores.slice(-10);
   const emotionCounts = {};
   MOOD_LIST.forEach(m => emotionCounts[m] = 0);
@@ -265,7 +378,7 @@ export const analyzeMoodAndIntensity = (text, backendMoodHint, previousMoodState
     conversationTrend += ` (↑ ${currentLayer.emotion} increasing)`;
   }
 
-  // 3. LAYER 3: BASELINE MOOD (Long term rolling baseline across full chat)
+  // 3. Baseline Mood (Long term)
   const baselineScores = {};
   MOOD_LIST.forEach(m => baselineScores[m] = 0);
   allLayerScores.forEach(res => {
@@ -287,8 +400,8 @@ export const analyzeMoodAndIntensity = (text, backendMoodHint, previousMoodState
   // 4. Trajectory array for graph
   const rawPositivityArray = allLayerScores.map(res => {
     const conf = res.confidences;
-    const pos = (conf.Happy || 0) + (conf.Excited || 0) + (conf.Motivated || 0) + (conf.Calm || 0);
-    const neg = (conf.Sad || 0) + (conf.Angry || 0) + (conf.Anxious || 0) + (conf.Stressed || 0);
+    const pos = (conf.Happy || 0) + (conf.Excited || 0) + (conf.Motivated || 0) + (conf.Calm || 0) + (conf.Playful || 0);
+    const neg = (conf.Sad || 0) + (conf.Angry || 0) + (conf.Anxious || 0) + (conf.Stressed || 0) + (conf.Frustrated || 0);
     return Math.max(10, Math.min(95, 50 + (pos - neg) / 2));
   });
 
@@ -308,11 +421,15 @@ export const analyzeMoodAndIntensity = (text, backendMoodHint, previousMoodState
     currentEmotion: currentLayer.emotion,
     currentEmotionConfidence: currentLayer.confidence,
     reason: currentLayer.reason,
+    language: currentLayer.language,
+    intent: currentLayer.intent,
+    toxicity: cumulativeToxicity,
+    profanityDetected: currentLayer.profanityDetected,
     conversationTrend,
     baselineMood,
     currentMood: currentLayer.emotion,
     confidences: currentLayer.confidences,
     trajectory,
-    explanation: `${currentLayer.reason} Your conversation trend is ${conversationTrend.toLowerCase()}.`
+    explanation: `${currentLayer.reason} Language detected: ${currentLayer.language}. Intent: ${currentLayer.intent}.`
   };
 };

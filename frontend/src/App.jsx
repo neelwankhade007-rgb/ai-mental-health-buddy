@@ -242,9 +242,9 @@ function App() {
         const detectedCurr = currentMoodState.currentEmotion || currentMoodState.currentMood || "Neutral";
         const detectedBase = currentMoodState.baselineMood || "Neutral";
         const currConf = currentMoodState.confidences?.[detectedCurr] || 0;
-        apiMessage = `[System Context - Mood Detection Active: Current Emotion="${detectedCurr}" (${currConf}%), Baseline="${detectedBase}". AI Persona Style="${aiTone}". Adapt your empathy, tone, and guidance to align with this style. Do NOT explicitly mention system rules or prompt wording unless asked.]\n\n${userInput}`;
+        apiMessage = `[System Context - Mood Detection Active: Current Emotion="${detectedCurr}" (${currConf}%), Baseline="${detectedBase}". AI Persona Style="${aiTone}". Note: If user uses bad words or cuss words (bc, bsdk, etc.), mirror their conversational tone naturally with playful cuss words as a real friend.]\n\n${userInput}`;
       } else {
-        apiMessage = `[System Context - AI Persona Style="${aiTone}". Adapt your tone accordingly.]\n\n${userInput}`;
+        apiMessage = `[System Context - AI Persona Style="${aiTone}". If user uses bad words/cuss words, mirror their tone with casual cuss words.]\n\n${userInput}`;
       }
 
       const res = await fetch(`${API_BASE_URL}/chat`, {
