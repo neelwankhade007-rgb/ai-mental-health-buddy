@@ -19,14 +19,15 @@ export const MOOD_LIST = [
 ];
 
 export const isTechnicalOrFactual = (text) => {
-  if (!text) return false;
-  const clean = text.toLowerCase();
+  if (!text) return true;
+  const clean = text.toLowerCase().trim();
   const techKeywords = [
     "javascript", "python", "html", "css", "code", "function", "api", "database", "sql",
     "git", "npm", "server", "class", "react", "vue", "compile", "bug", "error", "math",
     "equation", "formula", "translate", "translation", "meaning", "define", "what is",
     "how to write", "solve", "factorial", "algorithm", "json", "object", "array",
-    "variable", "typescript", "c++", "java", "coding", "programming", "debugging"
+    "variable", "typescript", "c++", "java", "coding", "programming", "debugging",
+    "what time", "how do i", "sort an array", "where is", "who is", "explain"
   ];
   const hasTech = techKeywords.some(kw => clean.includes(kw));
   const personalPronouns = ["i", "me", "my", "myself", "feel", "feeling", "am", "was", "want", "wish", "hate", "love", "sad", "happy", "stress", "anxious", "tired", "excited", "upset"];
@@ -37,141 +38,150 @@ export const isTechnicalOrFactual = (text) => {
   return hasTech && !hasPersonal;
 };
 
-// Key phrases that immediately boost specific emotions strongly
-const KEYWORD_BOOSTS = [
-  // Angry
-  { phrases: ["fuck off", "shut it down", "leave me alone", "furious", "pissed off", "hate you", "so angry", "dammit", "bullshit"], mood: "Angry", score: 95 },
-  { phrases: ["angry", "mad", "annoyed", "irritated", "frustrated", "shut up", "pissed"], mood: "Angry", score: 80 },
-
-  // Sad
-  { phrases: ["hopeless", "passed away", "died", "suicide", "end it", "kill myself", "worthless", "depression", "depressed"], mood: "Sad", score: 95 },
-  { phrases: ["sad", "crying", "tears", "lonely", "alone", "heartbroken", "grief", "unhappy"], mood: "Sad", score: 80 },
-
-  // Anxious
-  { phrases: ["panic attack", "panicking", "terrified", "scared to death", "freaking out"], mood: "Anxious", score: 95 },
-  { phrases: ["anxious", "nervous", "scared", "fear", "afraid", "panic", "worried", "worry", "unsettled"], mood: "Anxious", score: 80 },
-
-  // Stressed
-  { phrases: ["overwhelmed", "can't handle", "too much pressure", "burnout", "burnt out"], mood: "Stressed", score: 90 },
-  { phrases: ["stressed", "stress", "exams", "deadlines", "exam", "workload"], mood: "Stressed", score: 78 },
-
-  // Happy / Excited
-  { phrases: ["happiest", "dream interview", "perfect day", "love this", "amazing", "so happy"], mood: "Happy", score: 90 },
-  { phrases: ["happy", "glad", "joy", "cheerful", "great", "wonderful", "awesome", "excited", "thrilled"], mood: "Happy", score: 80 },
-  { phrases: ["excited", "thrilled", "hype", "super excited", "eager"], mood: "Excited", score: 85 },
-
-  // Motivated
-  { phrases: ["determined", "focus", "focused", "build", "create", "achieve", "success", "motivated"], mood: "Motivated", score: 80 },
-
-  // Tired
-  { phrases: ["exhausted", "sleepy", "drained", "can't sleep", "fatigue", "tired", "so tired"], mood: "Tired", score: 85 },
-
-  // Calm
-  { phrases: ["peaceful", "relaxed", "gratitude", "thankful", "blessed", "steady", "chill", "calm"], mood: "Calm", score: 80 }
-];
-
-// Detect contextual negations or past tense context
-const checkContextualModifiers = (cleanText, targetMood) => {
-  const negations = ["not ", "n't ", "no longer ", "never ", "dont ", "don't "];
-  const pastTense = ["was ", "used to be ", "yesterday", "earlier", "last week"];
-
-  const moodWordMap = {
-    Angry: ["angry", "mad", "frustrated", "pissed", "furious"],
-    Sad: ["sad", "unhappy", "depressed", "lonely"],
-    Anxious: ["anxious", "nervous", "scared", "worried"],
-    Stressed: ["stressed", "overwhelmed"],
-    Happy: ["happy", "glad", "excited"],
-  };
-
-  const targetWords = moodWordMap[targetMood] || [targetMood.toLowerCase()];
-  
-  for (const word of targetWords) {
-    const wordIdx = cleanText.indexOf(word);
-    if (wordIdx !== -1) {
-      const preceding = cleanText.substring(Math.max(0, wordIdx - 25), wordIdx);
-      if (negations.some(neg => preceding.includes(neg))) {
-        return { isNegated: true, isPast: false };
-      }
-      if (pastTense.some(past => preceding.includes(past))) {
-        return { isNegated: false, isPast: true };
-      }
-    }
+// Contextual Emotion Keywords with High Primary Confidence (75-88%)
+const EMOTION_DICTIONARY = {
+  Anxious: {
+    phrases: ["anxious", "kinda anxious", "kind of anxious", "nervous", "scared", "fear", "afraid", "panic", "panicking", "worried", "worry", "unsettled", "freaking out", "terrified"],
+    score: 82,
+    secondary: { Stressed: 45, Neutral: 15, Sad: 10 }
+  },
+  Angry: {
+    phrases: ["angry", "furious", "mad", "pissed", "pissed off", "fuck off", "shut it down", "hate you", "irritated", "annoyed", "frustrated", "dammit"],
+    score: 88,
+    secondary: { Stressed: 50, Neutral: 10, Sad: 15 }
+  },
+  Sad: {
+    phrases: ["sad", "unhappy", "cry", "crying", "tears", "lonely", "alone", "heartbroken", "grief", "hopeless", "depressed", "depression", "worthless"],
+    score: 85,
+    secondary: { Tired: 40, Neutral: 15, Anxious: 20 }
+  },
+  Stressed: {
+    phrases: ["stressed", "stress", "overwhelmed", "pressure", "deadlines", "exam", "exams", "burnout", "burnt out", "too much"],
+    score: 82,
+    secondary: { Anxious: 48, Tired: 35, Neutral: 15 }
+  },
+  Happy: {
+    phrases: ["happy", "glad", "joy", "cheerful", "good", "great", "wonderful", "awesome", "amazing", "love this", "so happy", "smiling"],
+    score: 84,
+    secondary: { Calm: 45, Excited: 35, Neutral: 10 }
+  },
+  Excited: {
+    phrases: ["excited", "thrilled", "hype", "super excited", "eager"],
+    score: 85,
+    secondary: { Happy: 50, Motivated: 40, Neutral: 10 }
+  },
+  Motivated: {
+    phrases: ["motivated", "determined", "focus", "focused", "build", "create", "achieve", "success"],
+    score: 80,
+    secondary: { Excited: 40, Happy: 35, Neutral: 15 }
+  },
+  Tired: {
+    phrases: ["tired", "exhausted", "sleepy", "drained", "fatigue", "burnt out", "can't sleep", "so tired"],
+    score: 80,
+    secondary: { Sad: 35, Neutral: 20 }
+  },
+  Calm: {
+    phrases: ["calm", "peaceful", "relaxed", "gratitude", "thankful", "blessed", "steady", "chill"],
+    score: 80,
+    secondary: { Neutral: 30, Happy: 25 }
   }
-  return { isNegated: false, isPast: false };
 };
 
-export const calculateSingleMessageScores = (text, backendMoodHint) => {
-  const scores = {};
-  MOOD_LIST.forEach(m => scores[m] = 0);
+// Check for negation (e.g. "not anxious")
+const isNegated = (cleanText, phrase) => {
+  const negations = ["not ", "n't ", "no longer ", "never ", "dont ", "don't "];
+  const idx = cleanText.indexOf(phrase);
+  if (idx !== -1) {
+    const preceding = cleanText.substring(Math.max(0, idx - 20), idx);
+    return negations.some(neg => preceding.includes(neg));
+  }
+  return false;
+};
+
+/**
+ * LAYER 1: Current Emotion (100% driven by the LATEST user message)
+ * Does NOT average history and does NOT default to Neutral if emotions are stated.
+ */
+export const calculateCurrentMessageEmotion = (text, backendMoodHint) => {
+  const confidences = {};
+  MOOD_LIST.forEach(m => confidences[m] = 0);
 
   if (!text || isTechnicalOrFactual(text)) {
-    scores.Neutral = 100;
-    return scores;
+    confidences.Neutral = 85;
+    confidences.Calm = 15;
+    return {
+      emotion: "Neutral",
+      confidence: 85,
+      confidences,
+      reason: "Detected factual or neutral inquiry from your latest message."
+    };
   }
 
   const cleanText = text.toLowerCase().trim();
 
-  let highestBoost = null;
-  for (const item of KEYWORD_BOOSTS) {
-    for (const phrase of item.phrases) {
-      if (cleanText.includes(phrase)) {
-        const { isNegated, isPast } = checkContextualModifiers(cleanText, item.mood);
-        if (!isNegated && !isPast) {
-          if (!highestBoost || item.score > highestBoost.score) {
-            highestBoost = { mood: item.mood, score: item.score };
-          }
+  // Check explicit emotion match
+  let matchedEmotion = null;
+  let highestScore = 0;
+  let matchedPhrase = "";
+
+  Object.entries(EMOTION_DICTIONARY).forEach(([emotion, data]) => {
+    for (const phrase of data.phrases) {
+      if (cleanText.includes(phrase) && !isNegated(cleanText, phrase)) {
+        if (data.score > highestScore) {
+          highestScore = data.score;
+          matchedEmotion = emotion;
+          matchedPhrase = phrase;
         }
-      }
-    }
-  }
-
-  if (highestBoost) {
-    // Cap raw boost score to max 70% so previous history is not erased in 1 turn
-    const cappedBoostScore = Math.min(70, highestBoost.score);
-    scores[highestBoost.mood] = cappedBoostScore;
-    const remaining = 100 - cappedBoostScore;
-    scores.Neutral = remaining;
-    return scores;
-  }
-
-  let matchedMoods = [];
-  const standardKeywords = {
-    Happy: ["happy", "glad", "joy", "good", "great", "wonderful", "smile", "smiling"],
-    Sad: ["sad", "unhappy", "cry", "crying", "tears", "upset"],
-    Angry: ["angry", "mad", "annoyed", "irritated"],
-    Anxious: ["anxious", "nervous", "scared", "fear", "worry", "worried"],
-    Stressed: ["stressed", "stress", "pressure", "deadlines"],
-    Excited: ["excited", "thrilled", "eager"],
-    Motivated: ["motivated", "focus", "focused", "build"],
-    Tired: ["tired", "exhausted", "sleepy", "drained"],
-    Calm: ["calm", "peaceful", "relaxed", "chill", "steady"]
-  };
-
-  Object.entries(standardKeywords).forEach(([mood, kws]) => {
-    if (kws.some(kw => cleanText.includes(kw))) {
-      const { isNegated, isPast } = checkContextualModifiers(cleanText, mood);
-      if (!isNegated && !isPast) {
-        matchedMoods.push(mood);
       }
     }
   });
 
-  if (backendMoodHint && BACKEND_MOOD_MAP[backendMoodHint] && BACKEND_MOOD_MAP[backendMoodHint] !== "Neutral") {
-    const mapped = BACKEND_MOOD_MAP[backendMoodHint];
-    if (!matchedMoods.includes(mapped)) matchedMoods.push(mapped);
+  // Handle Backend Hint if no local phrase hit
+  if (!matchedEmotion && backendMoodHint && BACKEND_MOOD_MAP[backendMoodHint] && BACKEND_MOOD_MAP[backendMoodHint] !== "Neutral") {
+    matchedEmotion = BACKEND_MOOD_MAP[backendMoodHint];
+    highestScore = 75;
+    matchedPhrase = backendMoodHint.toLowerCase();
   }
 
-  if (matchedMoods.length > 0) {
-    // Cap standard statement raw contribution to 45-50%
-    const eachScore = Math.min(48, Math.round(55 / matchedMoods.length));
-    matchedMoods.forEach(m => scores[m] = eachScore);
-    const sum = Object.values(scores).reduce((a, b) => a + b, 0);
-    scores.Neutral = Math.max(0, 100 - sum);
-  } else {
-    scores.Neutral = 100;
+  if (matchedEmotion) {
+    confidences[matchedEmotion] = highestScore;
+    const secondaryData = EMOTION_DICTIONARY[matchedEmotion]?.secondary || {};
+
+    let assignedSum = highestScore;
+    Object.entries(secondaryData).forEach(([secMood, secScore]) => {
+      confidences[secMood] = secScore;
+      assignedSum += secScore;
+    });
+
+    // Fill remaining small percentages across other moods
+    const remainingPool = Math.max(0, 100 - (highestScore / 1.5));
+    MOOD_LIST.forEach(m => {
+      if (m !== matchedEmotion && !secondaryData[m]) {
+        confidences[m] = Math.round(Math.random() * 5);
+      }
+    });
+
+    // Normalize so all add up to 100% cleanly
+    const finalNormalized = normalizeConfidences(confidences);
+
+    return {
+      emotion: matchedEmotion,
+      confidence: finalNormalized[matchedEmotion],
+      confidences: finalNormalized,
+      reason: `User directly expressed feeling ${matchedEmotion.toLowerCase()} ("${matchedPhrase}").`
+    };
   }
 
-  return scores;
+  // Fallback for conversational text without explicit keywords
+  confidences.Neutral = 60;
+  confidences.Calm = 25;
+  confidences.Happy = 15;
+  return {
+    emotion: "Neutral",
+    confidence: 60,
+    confidences: normalizeConfidences(confidences),
+    reason: "Your latest message contains a balanced conversational tone."
+  };
 };
 
 export const normalizeConfidences = (rawMap) => {
@@ -198,23 +208,12 @@ export const normalizeConfidences = (rawMap) => {
   return result;
 };
 
-export const generateMoodExplanation = (currentEmotion, baselineMood, confidences) => {
-  const currentConfidence = confidences[currentEmotion] || 0;
-  
-  if (currentEmotion === "Mixed / Neutral" || currentEmotion === "Neutral") {
-    if (baselineMood !== "Neutral") {
-      return `Your latest message feels neutral or balanced, while your overall baseline stays primarily ${baselineMood.toLowerCase()}.`;
-    }
-    return `Your conversation history and recent messages indicate a calm, steady baseline.`;
-  }
-
-  if (currentEmotion === baselineMood) {
-    return `Your latest message reflects strong ${currentEmotion.toLowerCase()} feelings (${currentConfidence}%), aligning with your current overall baseline.`;
-  }
-
-  return `Your latest message expresses elevated ${currentEmotion.toLowerCase()} signals (${currentConfidence}%), while your overall conversation baseline trends towards ${baselineMood.toLowerCase()}.`;
-};
-
+/**
+ * Analyzes entire chat message history to produce:
+ * 1. Current Emotion (Latest message 100%)
+ * 2. Conversation Trend (Recent 5-10 user turns)
+ * 3. Baseline Mood (Long-term baseline)
+ */
 export const analyzeMoodAndIntensity = (text, backendMoodHint, previousMoodState, messageHistory = []) => {
   let userMessages = (messageHistory || [])
     .filter(m => m.sender === "user" && m.text && typeof m.text === "string")
@@ -224,29 +223,75 @@ export const analyzeMoodAndIntensity = (text, backendMoodHint, previousMoodState
     userMessages.push(text);
   }
 
+  const latestText = userMessages.length > 0 ? userMessages[userMessages.length - 1] : text;
+
+  // 1. LAYER 1: CURRENT EMOTION (Purely latest message)
+  const currentLayer = calculateCurrentMessageEmotion(latestText, backendMoodHint);
+
   if (userMessages.length === 0) {
-    const defaultConfidences = {};
-    MOOD_LIST.forEach(m => defaultConfidences[m] = m === "Neutral" ? 100 : 0);
     return {
-      currentEmotion: "Neutral",
+      currentEmotion: currentLayer.emotion,
+      currentEmotionConfidence: currentLayer.confidence,
+      reason: currentLayer.reason,
+      conversationTrend: "Balanced Baseline",
       baselineMood: "Neutral",
-      currentMood: "Neutral",
-      confidences: defaultConfidences,
+      currentMood: currentLayer.emotion,
+      confidences: currentLayer.confidences,
       trajectory: [50, 50, 50, 50, 50, 50, 50],
-      explanation: "No user messages available yet for vibe analysis."
+      explanation: currentLayer.reason
     };
   }
 
-  const userScores = userMessages.map(msg => calculateSingleMessageScores(msg, backendMoodHint));
+  // Score all user messages
+  const allLayerScores = userMessages.map(msg => calculateCurrentMessageEmotion(msg, backendMoodHint));
 
-  // Compute real trajectory array (positivity / intensity score 0-100 per step)
-  const rawPositivityArray = userScores.map(scoreMap => {
-    const pos = (scoreMap.Happy || 0) + (scoreMap.Excited || 0) + (scoreMap.Motivated || 0) + (scoreMap.Calm || 0);
-    const neg = (scoreMap.Sad || 0) + (scoreMap.Angry || 0) + (scoreMap.Anxious || 0) + (scoreMap.Stressed || 0);
-    return Math.max(10, Math.min(95, 50 + pos - neg));
+  // 2. LAYER 2: CONVERSATION TREND (Last 5-10 turns)
+  const recentScores = allLayerScores.slice(-10);
+  const emotionCounts = {};
+  MOOD_LIST.forEach(m => emotionCounts[m] = 0);
+  recentScores.forEach(res => emotionCounts[res.emotion] = (emotionCounts[res.emotion] || 0) + 1);
+
+  let dominantTrendEmotion = "Neutral";
+  let maxCount = 0;
+  Object.entries(emotionCounts).forEach(([em, count]) => {
+    if (count > maxCount) {
+      maxCount = count;
+      dominantTrendEmotion = em;
+    }
   });
 
-  // Scale or pad array to exactly 7 points for Mon-Sun graph
+  let conversationTrend = `Mostly ${dominantTrendEmotion}`;
+  if (currentLayer.emotion !== dominantTrendEmotion && currentLayer.emotion !== "Neutral") {
+    conversationTrend += ` (↑ ${currentLayer.emotion} increasing)`;
+  }
+
+  // 3. LAYER 3: BASELINE MOOD (Long term rolling baseline across full chat)
+  const baselineScores = {};
+  MOOD_LIST.forEach(m => baselineScores[m] = 0);
+  allLayerScores.forEach(res => {
+    Object.entries(res.confidences).forEach(([m, val]) => {
+      baselineScores[m] += val;
+    });
+  });
+  const normalizedBaseline = normalizeConfidences(baselineScores);
+
+  let baselineMood = "Neutral";
+  let maxBaseVal = 0;
+  Object.entries(normalizedBaseline).forEach(([m, val]) => {
+    if (val > maxBaseVal) {
+      maxBaseVal = val;
+      baselineMood = m;
+    }
+  });
+
+  // 4. Trajectory array for graph
+  const rawPositivityArray = allLayerScores.map(res => {
+    const conf = res.confidences;
+    const pos = (conf.Happy || 0) + (conf.Excited || 0) + (conf.Motivated || 0) + (conf.Calm || 0);
+    const neg = (conf.Sad || 0) + (conf.Angry || 0) + (conf.Anxious || 0) + (conf.Stressed || 0);
+    return Math.max(10, Math.min(95, 50 + (pos - neg) / 2));
+  });
+
   let trajectory = [];
   if (rawPositivityArray.length >= 7) {
     trajectory = rawPositivityArray.slice(-7);
@@ -259,86 +304,15 @@ export const analyzeMoodAndIntensity = (text, backendMoodHint, previousMoodState
     trajectory.push(...rawPositivityArray);
   }
 
-  const currentConfidences = {};
-  MOOD_LIST.forEach(m => currentConfidences[m] = 0);
-
-  const totalMsgs = userScores.length;
-  let weightSum = 0;
-
-  userScores.forEach((scoreMap, idx) => {
-    let weight = 0.15;
-    const reverseIdx = totalMsgs - 1 - idx;
-
-    if (reverseIdx === 0) {
-      weight = 0.38; // Latest message weight 38%
-    } else if (reverseIdx >= 1 && reverseIdx <= 4) {
-      weight = 0.42 / Math.min(4, totalMsgs - 1); // Recent history weight 42%
-    } else {
-      weight = 0.20 / Math.max(1, totalMsgs - 5); // Older history weight 20%
-    }
-
-    weightSum += weight;
-    MOOD_LIST.forEach(m => {
-      currentConfidences[m] += (scoreMap[m] || 0) * weight;
-    });
-  });
-
-  if (weightSum > 0) {
-    MOOD_LIST.forEach(m => {
-      currentConfidences[m] = currentConfidences[m] / weightSum;
-    });
-  }
-
-  // Multi-turn Inertia: blend 35% new calculation with 65% accumulated history state
-  if (previousMoodState && previousMoodState.confidences) {
-    const alpha = 0.35; // 35% new, 65% retained inertia
-    MOOD_LIST.forEach(m => {
-      const prevVal = previousMoodState.confidences[m] || 0;
-      currentConfidences[m] = Math.round(alpha * currentConfidences[m] + (1 - alpha) * prevVal);
-    });
-  }
-
-  const finalConfidences = normalizeConfidences(currentConfidences);
-
-  const baselineScores = {};
-  MOOD_LIST.forEach(m => baselineScores[m] = 0);
-  userScores.forEach(scoreMap => {
-    MOOD_LIST.forEach(m => {
-      baselineScores[m] += scoreMap[m] || 0;
-    });
-  });
-  const normalizedBaseline = normalizeConfidences(baselineScores);
-
-  let baselineMood = "Neutral";
-  let maxBaselineVal = 0;
-  Object.entries(normalizedBaseline).forEach(([m, val]) => {
-    if (val > maxBaselineVal) {
-      maxBaselineVal = val;
-      baselineMood = m;
-    }
-  });
-
-  let currentEmotion = "Neutral";
-  const sortedEmotions = Object.entries(finalConfidences).sort((a, b) => b[1] - a[1]);
-  const [topMood, topVal] = sortedEmotions[0];
-  const [, secondVal] = sortedEmotions[1] || ["", 0];
-
-  if (topVal >= 50 || (topVal >= 35 && topVal - secondVal >= 15)) {
-    currentEmotion = topMood;
-  } else if (topVal >= 30 && topVal - secondVal < 10 && topMood !== "Neutral") {
-    currentEmotion = "Mixed / Neutral";
-  } else {
-    currentEmotion = topMood;
-  }
-
-  const explanation = generateMoodExplanation(currentEmotion, baselineMood, finalConfidences);
-
   return {
-    currentEmotion,
+    currentEmotion: currentLayer.emotion,
+    currentEmotionConfidence: currentLayer.confidence,
+    reason: currentLayer.reason,
+    conversationTrend,
     baselineMood,
-    currentMood: currentEmotion,
-    confidences: finalConfidences,
+    currentMood: currentLayer.emotion,
+    confidences: currentLayer.confidences,
     trajectory,
-    explanation
+    explanation: `${currentLayer.reason} Your conversation trend is ${conversationTrend.toLowerCase()}.`
   };
 };
