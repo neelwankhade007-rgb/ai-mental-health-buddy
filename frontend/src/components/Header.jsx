@@ -1,5 +1,5 @@
 import React from "react";
-import { Menu, Sparkles, Brain, Activity, Sun, Moon } from "lucide-react";
+import { Menu, Sparkles, Activity, Sun, Moon } from "lucide-react";
 
 export default function Header({
   setSidebarOpen,
@@ -10,65 +10,58 @@ export default function Header({
   setIsDarkMode
 }) {
   return (
-    <header className="relative z-10 flex-shrink-0 flex justify-between items-center px-5 py-3.5
-      bg-white/70 dark:bg-slate-900/80 backdrop-blur-xl
-      border-b border-black/5 dark:border-white/5 shadow-sm">
-
+    <header className="relative z-10 flex-shrink-0 flex justify-between items-center px-6 py-4
+      bg-[#FFFFFF] dark:bg-[#0D0A1A] border-b border-[#E7E7EF] dark:border-white/5 shadow-2xs">
       <div className="flex items-center gap-3">
         <button
           onClick={() => setSidebarOpen((o) => !o)}
-          className="p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 text-gray-500 dark:text-gray-400 transition-colors"
+          className="md:hidden p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 text-[#52525B] dark:text-gray-400 hover:text-[#18181B] dark:hover:text-white transition-colors"
           aria-label="Toggle sidebar"
         >
           <Menu className="w-5 h-5" />
         </button>
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-pink-500 to-violet-600 flex items-center justify-center shadow-lg shadow-violet-500/30">
-            <Sparkles className="w-4 h-4 text-white fill-white/30" />
-          </div>
-          <div>
-            <h1 className="text-base font-bold bg-gradient-to-r from-pink-600 to-violet-600 dark:from-pink-400 dark:to-violet-400 bg-clip-text text-transparent leading-none">
-              Vibe Catcher
-            </h1>
-            <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5">your mental health buddy 💜</p>
-          </div>
+        <div>
+          <h1 className="text-lg font-bold text-[#18181B] dark:text-white tracking-tight font-sans">
+            Vibe Catcher
+          </h1>
+          <p className="text-xs text-[#71717A] dark:text-gray-400 flex items-center gap-1 mt-0.5">
+            your mental health buddy <span className="text-pink-500">💜</span>
+          </p>
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
-        {/* Mood Detection Toggle */}
+      <div className="flex items-center gap-3">
+        {/* Mood Mode Toggle Pill */}
         <button
           onClick={() => setMoodDetectionEnabled((prev) => !prev)}
-          className={`p-2.5 rounded-xl transition-all duration-300 hover:scale-110 active:scale-95 flex items-center gap-1.5 text-xs font-semibold ${
+          className={`px-3.5 py-1.5 rounded-full transition-all duration-200 flex items-center gap-2 text-xs font-semibold ${
             moodDetectionEnabled
-              ? "bg-violet-500/10 text-violet-600 dark:bg-violet-400/10 dark:text-violet-400 border border-violet-500/20"
-              : "bg-black/5 dark:bg-white/5 text-gray-500 dark:text-gray-400 border border-transparent"
+              ? "bg-violet-50 dark:bg-violet-950/80 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-500/40 shadow-2xs"
+              : "bg-gray-100 dark:bg-white/5 text-[#52525B] dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-white/10 border border-gray-200 dark:border-white/5"
           }`}
           title="Toggle Mood Detection Mode"
         >
-          <Brain className="w-4 h-4" />
-          <span className="hidden sm:inline">Mood Mode</span>
+          <Sparkles className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
+          <span>Mood Mode</span>
         </button>
 
-        {/* Vibe Analysis Button */}
-        {moodDetectionEnabled && (
-          <button
-            onClick={() => setVibeAnalysisOpen(true)}
-            className="p-2.5 rounded-xl bg-gradient-to-br from-pink-500 to-rose-500 text-white shadow-md shadow-pink-500/20 hover:shadow-pink-500/40 hover:scale-110 active:scale-95 transition-all duration-300 flex items-center gap-1.5 text-xs font-semibold border border-pink-400/20"
-            title="Open Vibe Analysis"
-          >
-            <Activity className="w-4 h-4" />
-            <span>Vibe Analysis</span>
-          </button>
-        )}
+        {/* Vibe Analysis Button Pill */}
+        <button
+          onClick={() => setVibeAnalysisOpen((prev) => !prev)}
+          className="px-4 py-1.5 rounded-full bg-violet-100 dark:bg-gradient-to-r dark:from-pink-500 dark:to-rose-500 text-violet-700 dark:text-white hover:bg-violet-200 dark:hover:from-pink-600 dark:hover:to-rose-600 shadow-2xs transition-all duration-200 flex items-center gap-2 text-xs font-bold border border-violet-200 dark:border-pink-400/20"
+          title="Toggle Vibe Analysis Panel"
+        >
+          <Activity className="w-3.5 h-3.5" />
+          <span>Vibe Analysis</span>
+        </button>
 
+        {/* Theme Toggle */}
         <button
           onClick={() => setIsDarkMode((d) => !d)}
-          className="p-2.5 rounded-xl bg-black/5 hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10
-            text-gray-600 dark:text-gray-300 transition-all duration-300 hover:scale-110 active:scale-95"
+          className="p-2 rounded-full bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-[#52525B] dark:text-gray-400 hover:text-[#18181B] dark:hover:text-white transition-colors"
           aria-label="Toggle dark mode"
         >
-          {isDarkMode ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
+          {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-violet-600" />}
         </button>
       </div>
     </header>

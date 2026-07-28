@@ -1,5 +1,5 @@
 import React from "react";
-import { Send } from "lucide-react";
+import { Paperclip, Smile, Mic, Send } from "lucide-react";
 
 export default function InputBar({
   input,
@@ -8,20 +8,10 @@ export default function InputBar({
   sendMessage
 }) {
   return (
-    <div className="relative z-10 flex-shrink-0 px-4 sm:px-6 py-4
-      bg-white/70 dark:bg-slate-900/80 backdrop-blur-xl
-      border-t border-black/5 dark:border-white/5">
-      <div className="max-w-2xl mx-auto flex gap-3 items-end">
+    <div className="relative z-10 flex-shrink-0 px-4 sm:px-8 py-4 bg-[#F7F8FC] dark:bg-[#0d0a1a] border-t border-[#E7E7EF] dark:border-white/5">
+      <div className="max-w-3xl mx-auto flex items-center gap-3 bg-white dark:bg-[#130f24] border border-[#E7E7EF] dark:border-white/10 rounded-[20px] px-5 py-3 shadow-md shadow-black/5 dark:shadow-black/30">
         <textarea
-          className="flex-1 px-5 py-3.5 rounded-2xl
-            bg-white dark:bg-slate-800
-            border-2 border-gray-200 dark:border-white/10
-            focus:border-violet-400 dark:focus:border-violet-500
-            focus:ring-4 focus:ring-violet-100 dark:focus:ring-violet-500/15
-            text-gray-800 dark:text-gray-100
-            placeholder-gray-400 dark:placeholder-gray-500
-            text-[14.5px] font-medium resize-none shadow-sm
-            focus:outline-none transition-all duration-300"
+          className="flex-1 bg-transparent text-[#18181B] dark:text-white placeholder-[#71717A] dark:placeholder-gray-500 text-sm focus:outline-none resize-none max-h-32 font-sans"
           rows={1}
           value={input}
           disabled={loading}
@@ -32,19 +22,34 @@ export default function InputBar({
               sendMessage();
             }
           }}
-          placeholder="Tell me what's on your mind... 💭"
+          placeholder="Tell me what's on your mind..."
         />
+
+        {/* Action icons */}
+        <div className="flex items-center gap-2.5 text-[#71717A] dark:text-gray-400">
+          <button className="hover:text-[#18181B] dark:hover:text-gray-200 transition-colors p-1" title="Attach file">
+            <Paperclip className="w-4 h-4" />
+          </button>
+          <button className="hover:text-[#18181B] dark:hover:text-gray-200 transition-colors p-1" title="Emoji">
+            <Smile className="w-4 h-4" />
+          </button>
+          <button className="hover:text-[#18181B] dark:hover:text-gray-200 transition-colors p-1" title="Voice input">
+            <Mic className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Send Button */}
         <button
           onClick={sendMessage}
           disabled={loading || !input.trim()}
           aria-label="Send message"
-          className={`flex items-center justify-center w-12 h-12 rounded-2xl flex-shrink-0 transition-all duration-300 ${
+          className={`flex items-center justify-center w-9 h-9 rounded-xl flex-shrink-0 transition-all duration-200 ${
             loading || !input.trim()
-              ? "bg-gray-200 dark:bg-slate-700 text-gray-400 dark:text-gray-500 cursor-not-allowed"
-              : "bg-gradient-to-br from-pink-500 to-violet-600 text-white shadow-lg shadow-violet-500/30 hover:scale-110 active:scale-95 hover:shadow-violet-500/50"
+              ? "bg-gray-200 dark:bg-gray-800 text-gray-400 dark:text-gray-600 cursor-not-allowed"
+              : "bg-gradient-to-r from-purple-600 to-indigo-600 dark:from-violet-600 dark:to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-md shadow-purple-600/30 active:scale-95"
           }`}
         >
-          <Send className={`w-[18px] h-[18px] ${loading ? "animate-pulse" : ""} -translate-x-px translate-y-px`} />
+          <Send className="w-4 h-4 -translate-x-px translate-y-px" />
         </button>
       </div>
     </div>

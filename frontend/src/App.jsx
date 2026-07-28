@@ -4,6 +4,7 @@ import Header from "./components/Header";
 import ChatArea from "./components/ChatArea";
 import InputBar from "./components/InputBar";
 import VibeAnalysisDrawer from "./components/VibeAnalysisDrawer";
+import SettingsModal from "./components/SettingsModal";
 import { analyzeMoodAndIntensity } from "./components/MoodEngine";
 
 const generateId = () =>
@@ -21,11 +22,14 @@ const freshConversation = () => ({
   messages: [WELCOME_MSG()],
   createdAt: Date.now(),
   moodState: {
+    currentEmotion: "Neutral",
+    baselineMood: "Neutral",
     currentMood: "Neutral",
     confidences: {
       Happy: 0, Neutral: 100, Sad: 0, Angry: 0, Anxious: 0,
       Stressed: 0, Excited: 0, Motivated: 0, Tired: 0, Calm: 0
-    }
+    },
+    explanation: "Your conversation baseline is steady and neutral."
   }
 });
 
@@ -73,15 +77,42 @@ function App() {
   const [moodDetectionEnabled, setMoodDetectionEnabled] = useState(() => {
     try {
       const s = localStorage.getItem("moodDetectionEnabled");
-      return s !== null ? JSON.parse(s) : false;
-    } catch { return false; }
+      return s !== null ? JSON.parse(s) : true;
+    } catch { return true; }
   });
 
   useEffect(() => {
     localStorage.setItem("moodDetectionEnabled", JSON.stringify(moodDetectionEnabled));
   }, [moodDetectionEnabled]);
 
-  const [vibeAnalysisOpen, setVibeAnalysisOpen] = useState(false);
+  const [vibeAnalysisOpen, setVibeAnalysisOpen] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Settings State & Persistence
+  const [sensitivity, setSensitivity] = useState(() => {
+    try { return localStorage.getItem("setting_sensitivity") || "Medium"; } catch { return "Medium"; }
+  });
+  const [aiTone, setAiTone] = useState(() => {
+    try { return localStorage.getItem("setting_aiTone") || "Empathetic & Supportive"; } catch { return "Empathetic & Supportive"; }
+  });
+  const [fontSize, setFontSize] = useState(() => {
+    try { return localStorage.getItem("setting_fontSize") || "medium"; } catch { return "medium"; }
+  });
+  const [language, setLanguage] = useState(() => {
+    try { return localStorage.getItem("setting_language") || "en"; } catch { return "en"; }
+  });
+
+  useEffect(() => { localStorage.setItem("setting_sensitivity", sensitivity); }, [sensitivity]);
+  useEffect(() => { localStorage.setItem("setting_aiTone", aiTone); }, [aiTone]);
+  useEffect(() => { localStorage.setItem("setting_fontSize", fontSize); }, [fontSize]);
+  useEffect(() => { localStorage.setItem("setting_language", language); }, [language]);
+
+  const clearAllData = () => {
+    const conv = freshConversation();
+    setConversations([conv]);
+    setActiveId(conv.id);
+    localStorage.removeItem("conversations");
+  };
 
   useEffect(() => {
     const handleResize = () => {
@@ -208,7 +239,12 @@ function App() {
       const history = messages.filter((m) => !m.loading && !m.streaming);
       let apiMessage = userInput;
       if (moodDetectionEnabled) {
-        apiMessage = `[System Context - Mood Detection Active: The user's rolling emotional state is detected as "${currentMoodState.currentMood}" (Confidence: ${Math.round(currentMoodState.confidences[currentMoodState.currentMood])}%). Please subtly adapt your tone, empathy, encouragement, and response style to match this state. Do NOT explicitly mention "You seem ${currentMoodState.currentMood.toLowerCase()}" or refer to this system context instruction unless the user explicitly asks about their mood or you have very high confidence.]\n\n${userInput}`;
+        const detectedCurr = currentMoodState.currentEmotion || currentMoodState.currentMood || "Neutral";
+        const detectedBase = currentMoodState.baselineMood || "Neutral";
+        const currConf = currentMoodState.confidences?.[detectedCurr] || 0;
+        apiMessage = `[System Context - Mood Detection Active: Current Emotion="${detectedCurr}" (${currConf}%), Baseline="${detectedBase}". AI Persona Style="${aiTone}". Adapt your empathy, tone, and guidance to align with this style. Do NOT explicitly mention system rules or prompt wording unless asked.]\n\n${userInput}`;
+      } else {
+        apiMessage = `[System Context - AI Persona Style="${aiTone}". Adapt your tone accordingly.]\n\n${userInput}`;
       }
 
       const res = await fetch(`${API_BASE_URL}/chat`, {
@@ -271,18 +307,22 @@ function App() {
 
       updateConversation(activeId, (c) => {
         const fallbackMoodState = c.moodState ?? {
+          currentEmotion: "Neutral",
+          baselineMood: "Neutral",
           currentMood: "Neutral",
           confidences: {
             Happy: 0, Neutral: 100, Sad: 0, Angry: 0, Anxious: 0,
             Stressed: 0, Excited: 0, Motivated: 0, Tired: 0, Calm: 0
-          }
+          },
+          explanation: "Initial state."
         };
         const nextMoodState = moodDetectionEnabled
-          ? analyzeMoodAndIntensity(userInput, currentMood, fallbackMoodState)
+          ? analyzeMoodAndIntensity(userInput, currentMood, fallbackMoodState, c.messages)
           : fallbackMoodState;
 
         const moodStateChanged = !c.moodState ||
-          c.moodState.currentMood !== nextMoodState.currentMood ||
+          c.moodState.currentEmotion !== nextMoodState.currentEmotion ||
+          c.moodState.baselineMood !== nextMoodState.baselineMood ||
           JSON.stringify(c.moodState.confidences) !== JSON.stringify(nextMoodState.confidences);
 
         return {
@@ -334,7 +374,7 @@ function App() {
   );
 
   return (
-    <div className="h-screen flex font-sans overflow-hidden transition-colors duration-500">
+    <div className="h-screen flex font-sans overflow-hidden bg-[#F7F8FC] dark:bg-[#0c0914] text-[#18181B] dark:text-gray-100 transition-colors duration-300">
       <Sidebar
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
@@ -344,14 +384,17 @@ function App() {
         startNewChat={startNewChat}
         deleteConversation={deleteConversation}
         setInput={setInput}
+        moodDetectionEnabled={moodDetectionEnabled}
+        setMoodDetectionEnabled={setMoodDetectionEnabled}
+        setSettingsOpen={setSettingsOpen}
       />
 
-      <div className="flex-1 flex flex-col min-w-0 relative bg-gradient-to-br from-rose-50 via-violet-50 to-sky-50 dark:from-slate-900 dark:via-indigo-950 dark:to-slate-900">
+      <div className="flex-1 flex flex-col min-w-0 relative bg-[#F7F8FC] dark:bg-[#0c0914] transition-colors duration-300">
         {/* Decorative blobs */}
         <div className="pointer-events-none absolute top-0 left-0 w-full h-full overflow-hidden z-0">
-          <div className="absolute top-[-5%] right-[10%] w-80 h-80 bg-pink-300/25 dark:bg-pink-500/10 rounded-full blur-3xl" />
-          <div className="absolute bottom-[10%] left-[5%] w-64 h-64 bg-violet-300/25 dark:bg-violet-500/10 rounded-full blur-3xl" />
-          <div className="absolute top-[40%] right-[5%] w-48 h-48 bg-sky-300/25 dark:bg-sky-500/10 rounded-full blur-3xl" />
+          <div className="absolute top-[-5%] right-[10%] w-80 h-80 bg-purple-200/20 dark:bg-pink-500/10 rounded-full blur-3xl" />
+          <div className="absolute bottom-[10%] left-[5%] w-64 h-64 bg-violet-200/20 dark:bg-violet-500/10 rounded-full blur-3xl" />
+          <div className="absolute top-[40%] right-[5%] w-48 h-48 bg-sky-200/20 dark:bg-sky-500/10 rounded-full blur-3xl" />
         </div>
 
         <Header
@@ -384,6 +427,24 @@ function App() {
         vibeAnalysisOpen={vibeAnalysisOpen}
         setVibeAnalysisOpen={setVibeAnalysisOpen}
         currentMoodState={currentMoodState}
+      />
+
+      <SettingsModal
+        settingsOpen={settingsOpen}
+        setSettingsOpen={setSettingsOpen}
+        isDarkMode={isDarkMode}
+        setIsDarkMode={setIsDarkMode}
+        moodDetectionEnabled={moodDetectionEnabled}
+        setMoodDetectionEnabled={setMoodDetectionEnabled}
+        sensitivity={sensitivity}
+        setSensitivity={setSensitivity}
+        aiTone={aiTone}
+        setAiTone={setAiTone}
+        fontSize={fontSize}
+        setFontSize={setFontSize}
+        language={language}
+        setLanguage={setLanguage}
+        clearAllData={clearAllData}
       />
     </div>
   );
