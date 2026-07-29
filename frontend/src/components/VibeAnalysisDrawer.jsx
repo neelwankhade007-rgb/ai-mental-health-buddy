@@ -6,26 +6,17 @@ const MOOD_EMOJIS = {
   Excited: "🤩",
   Calm: "😌",
   Motivated: "🚀",
-  Confident: "😎",
   Grateful: "🌸",
   Neutral: "😐",
-  Curious: "🧐",
-  Confused: "🤔",
-  Frustrated: "😤",
-  Angry: "🔴",
+  Angry: "😡",
   Anxious: "😟",
-  Fearful: "😰",
   Stressed: "😫",
   Overwhelmed: "🤯",
   Lonely: "🌙",
   Sad: "😢",
   Disappointed: "😞",
-  Hopeful: "✨",
-  Embarrassed: "😳",
-  Playful: "😜",
   Sarcastic: "😏",
-  Tired: "🥱",
-  Mixed: "🎭"
+  Tired: "🥱"
 };
 
 const MOOD_DOT_COLORS = {
@@ -33,26 +24,17 @@ const MOOD_DOT_COLORS = {
   Excited: "bg-pink-500",
   Calm: "bg-blue-500",
   Motivated: "bg-emerald-500",
-  Confident: "bg-indigo-600",
   Grateful: "bg-teal-400",
   Neutral: "bg-violet-400",
-  Curious: "bg-amber-400",
-  Confused: "bg-orange-400",
-  Frustrated: "bg-rose-500",
   Angry: "bg-red-600",
   Anxious: "bg-amber-500",
-  Fearful: "bg-purple-800",
   Stressed: "bg-fuchsia-500",
   Overwhelmed: "bg-purple-900",
   Lonely: "bg-indigo-400",
   Sad: "bg-blue-600",
   Disappointed: "bg-slate-500",
-  Hopeful: "bg-emerald-400",
-  Embarrassed: "bg-pink-400",
-  Playful: "bg-amber-500",
   Sarcastic: "bg-teal-600",
-  Tired: "bg-slate-400",
-  Mixed: "bg-indigo-500"
+  Tired: "bg-slate-400"
 };
 
 const MOOD_BAR_COLORS = {
@@ -60,26 +42,17 @@ const MOOD_BAR_COLORS = {
   Excited: "bg-gradient-to-r from-pink-400 to-rose-500",
   Calm: "bg-gradient-to-r from-blue-400 to-sky-500",
   Motivated: "bg-gradient-to-r from-emerald-400 to-teal-500",
-  Confident: "bg-gradient-to-r from-indigo-500 to-violet-600",
   Grateful: "bg-gradient-to-r from-teal-400 to-emerald-500",
   Neutral: "bg-gradient-to-r from-violet-400 to-purple-500",
-  Curious: "bg-gradient-to-r from-amber-400 to-orange-400",
-  Confused: "bg-gradient-to-r from-orange-400 to-amber-500",
-  Frustrated: "bg-gradient-to-r from-rose-500 to-red-500",
   Angry: "bg-gradient-to-r from-red-600 to-rose-700",
   Anxious: "bg-gradient-to-r from-amber-400 to-orange-500",
-  Fearful: "bg-gradient-to-r from-purple-800 to-indigo-900",
   Stressed: "bg-gradient-to-r from-fuchsia-500 to-purple-600",
   Overwhelmed: "bg-gradient-to-r from-purple-900 to-violet-950",
   Lonely: "bg-gradient-to-r from-indigo-400 to-blue-500",
   Sad: "bg-gradient-to-r from-blue-500 to-indigo-600",
   Disappointed: "bg-gradient-to-r from-slate-500 to-gray-600",
-  Hopeful: "bg-gradient-to-r from-emerald-400 to-cyan-400",
-  Embarrassed: "bg-gradient-to-r from-pink-400 to-rose-400",
-  Playful: "bg-gradient-to-r from-amber-400 to-pink-500",
   Sarcastic: "bg-gradient-to-r from-teal-500 to-emerald-600",
-  Tired: "bg-gradient-to-r from-slate-400 to-slate-500",
-  Mixed: "bg-gradient-to-r from-indigo-500 to-purple-600"
+  Tired: "bg-gradient-to-r from-slate-400 to-slate-500"
 };
 
 export default function VibeAnalysisDrawer({
@@ -97,7 +70,7 @@ export default function VibeAnalysisDrawer({
   const conversationTrend = currentMoodState.conversationTrend || "Mostly Calm (↑ Anxiety increasing)";
   const baselineMood = currentMoodState.baselineMood || "Calm";
   const reason = currentMoodState.reason || "Detected from your latest message.";
-  
+
   const language = currentMoodState.language || "English";
   const intent = currentMoodState.intent || "Statement";
   const toxicity = currentMoodState.toxicity || "Low";
@@ -166,8 +139,8 @@ export default function VibeAnalysisDrawer({
         style={{
           width: vibeAnalysisOpen
             ? (typeof window !== "undefined" && window.innerWidth < 1024
-                ? "100%"
-                : isMaximized ? "480px" : `${panelWidth}px`)
+              ? "100%"
+              : isMaximized ? "480px" : `${panelWidth}px`)
             : "0px"
         }}
         className={`fixed inset-y-0 right-0 z-40 lg:relative lg:z-auto flex-shrink-0 flex flex-col
@@ -201,7 +174,7 @@ export default function VibeAnalysisDrawer({
 
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin scrollbar-thumb-white/10">
-          
+
           {/* CARD 1: Current Emotion (Real-Time Sync) */}
           <div className="p-5 rounded-2xl bg-white dark:bg-[#140e26] border border-[#E7E7EF] dark:border-white/5 shadow-xs flex flex-col items-center text-center relative space-y-2">
             <div className="flex items-center justify-between w-full">
@@ -247,7 +220,7 @@ export default function VibeAnalysisDrawer({
 
             <h3 className="text-xl font-bold text-[#18181B] dark:text-white mt-1">{currentEmotion}</h3>
             <p className="text-2xl font-black text-purple-700 dark:text-purple-400">{currentEmotionConfidence}%</p>
-            
+
             <p className="text-[11px] text-[#71717A] dark:text-gray-400 leading-relaxed italic bg-purple-50 dark:bg-white/5 p-2.5 rounded-xl border border-purple-100 dark:border-white/5 w-full mt-1">
               "{reason}"
             </p>
@@ -256,7 +229,7 @@ export default function VibeAnalysisDrawer({
           {/* CARD 2: Meta Analytics Badges (Language, Intent, Toxicity, Profanity) */}
           <div className="p-4 rounded-2xl bg-white dark:bg-[#140e26] border border-[#E7E7EF] dark:border-white/5 shadow-xs space-y-2.5">
             <p className="text-[11px] font-bold text-[#71717A] dark:text-gray-400 uppercase tracking-wider">Semantic Insights</p>
-            
+
             <div className="grid grid-cols-2 gap-2 text-xs font-bold">
               {/* Language */}
               <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/5 flex items-center gap-2">
@@ -276,9 +249,8 @@ export default function VibeAnalysisDrawer({
                   <ShieldAlert className="w-3.5 h-3.5 text-amber-500" />
                   <span className="text-[10px] font-semibold text-gray-400">Toxicity</span>
                 </div>
-                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
-                  toxicity === "High" ? "bg-rose-500/10 text-rose-500" : (toxicity === "Medium" ? "bg-amber-500/10 text-amber-500" : "bg-emerald-500/10 text-emerald-500")
-                }`}>
+                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${toxicity === "High" ? "bg-rose-500/10 text-rose-500" : (toxicity === "Medium" ? "bg-amber-500/10 text-amber-500" : "bg-emerald-500/10 text-emerald-500")
+                  }`}>
                   {toxicity}
                 </span>
               </div>
@@ -389,19 +361,33 @@ export default function VibeAnalysisDrawer({
               {/* Pulsing Marker Dot */}
               {(() => {
                 // Emotion Quadrant Center Coordinates (% from top-left)
+                // Expanded Emotion Quadrant Map in VibeAnalysisDrawer.jsx
                 const EMOTION_QUADRANTS = {
-                  Stressed:    { x: 25, y: 25 }, // Top-Left (High Energy, Negative)
-                  Angry:       { x: 20, y: 25 }, // Top-Left
-                  Overwhelmed: { x: 30, y: 20 }, // Top-Left
-                  Excited:     { x: 75, y: 25 }, // Top-Right (High Energy, Positive)
-                  Happy:       { x: 75, y: 35 }, // Top-Right
-                  Motivated:   { x: 80, y: 30 }, // Top-Right
-                  Anxious:     { x: 25, y: 70 }, // Bottom-Left (Low Energy, Negative)
-                  Sad:         { x: 25, y: 80 }, // Bottom-Left
-                  Lonely:      { x: 20, y: 75 }, // Bottom-Left
-                  Calm:        { x: 75, y: 75 }, // Bottom-Right (Low Energy, Positive)
-                  Relaxed:     { x: 80, y: 80 }, // Bottom-Right
-                  Neutral:     { x: 50, y: 50 }, // Center
+                  // Top-Left (High Energy, Unpleasant / Frustrated)
+                  Stressed:    { x: 25, y: 25 },
+                  Angry:       { x: 20, y: 20 },
+                  Sarcastic:   { x: 30, y: 30 }, // 👈 Sarcastic Frustration (Top-Left)
+                  Overwhelmed: { x: 35, y: 20 },
+                  
+                  // Top-Right (High Energy, Pleasant / Excited)
+                  Excited:     { x: 75, y: 25 },
+                  Happy:       { x: 75, y: 35 },
+                  Motivated:   { x: 80, y: 30 },
+                  
+                  // Bottom-Left (Low Energy, Unpleasant / Exhausted)
+                  Anxious:     { x: 25, y: 65 },
+                  Sad:         { x: 25, y: 80 },
+                  Tired:       { x: 35, y: 80 }, // 👈 Tired / Exhausted (Bottom-Left)
+                  Lonely:      { x: 20, y: 75 },
+                  Bored:       { x: 40, y: 70 },
+                  
+                  // Bottom-Right (Low Energy, Pleasant / Relaxed)
+                  Calm:        { x: 75, y: 75 },
+                  Relaxed:     { x: 80, y: 80 },
+                  Grateful:    { x: 70, y: 70 },
+                  
+                  // Dead Center
+                  Neutral:     { x: 50, y: 50 },
                 };
 
                 // Get base quadrant coordinates for current emotion

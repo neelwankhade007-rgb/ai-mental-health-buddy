@@ -5,60 +5,47 @@ import OpenAI from "openai";
 
 dotenv.config();
 
-if (!process.env.GROQ_API_KEY) {
-  console.warn("WARNING: GROQ_API_KEY is missing from .env!");
-}
-
 const app = express();
 app.use(cors({ origin: "*" }));
 app.use(express.json());
 
 const openai = new OpenAI({
   baseURL: "https://api.groq.com/openai/v1",
-  apiKey: process.env.GROQ_API_KEY,
+  apiKey: process.env.GROQ_API_KEY || "",
 });
 
-const VALID_MOODS = [
-  "Happy", "Sad", "Stressed", "Anxious", "Neutral",
-  "Love", "Motivated", "Lonely", "Overwhelmed", "Angry", "Grateful", "Tired",
-];
-
-const ALL_MODELS = [
+// Active Groq Models
+const MODELS = [
   "openai/gpt-oss-120b",
   "openai/gpt-oss-20b",
   "qwen/qwen3.6-27b",
   "groq/compound"
 ];
 
-
-
 const SYSTEM_PROMPT = `You are Vibe Catcher, a warm, honest, and genuinely empathetic mental health buddy for Indian users.
 
 FIRST LINE REQUIREMENT: You MUST start your response on line 1 with an ANALYTICS object formatted strictly as JSON:
-ANALYTICS: {"currentEmotion":"<Emotion>","confidence":<0-100>,"valenceScore":<0-100>,"arousalScore":<0-100>,"language":"<Hinglish|English|Hindi>","intent":"<Support Seeking|Venting|Statement|Question|Boundary Setting>","toxicity":"<Low|Medium|High>","profanityDetected":<true|false>,"reason":"<1 short sentence justification>"}
+ANALYTICS: {"currentEmotion":"<Emotion>","confidence":<0-100>,"valenceScore":<0-100>,"arousalScore":<0-100>,"isSarcastic":<true|false>,"language":"<Hinglish|English|Hindi>","intent":"<Support Seeking|Venting|Statement|Question|Boundary Setting|Sarcasm>","toxicity":"<Low|Medium|High>","profanityDetected":<true|false>,"reason":"<1 short sentence justification>"}
 
-EMOTION TAXONOMY: Happy, Sad, Stressed, Anxious, Neutral, Calm, Motivated, Lonely, Overwhelmed, Angry, Grateful, Tired, Excited, Disappointed.
+EMOTION TAXONOMY: Happy, Sad, Stressed, Anxious, Neutral, Calm, Motivated, Lonely, Overwhelmed, Angry, Grateful, Tired, Excited, Disappointed, Sarcastic.
 
-VALENCE & AROUSAL SCORING RULES:
-- valenceScore: 0 = Very Unpleasant/Sad/Stressed, 50 = Neutral, 100 = Very Pleasant/Happy/Calm.
-- arousalScore: 0 = Low Energy/Passive/Depressed, 50 = Calm/Moderate, 100 = High Energy/Panic/Excited/Angry.
+SARCASM DETECTION & SCORING RULES:
+- Detect Sarcasm & Irony: When users use positive words ("Oh brilliant", "Great, just what I needed", "Yay another meeting", "Wah kya baat hai", "Amazing day") to describe obviously negative/annoying/frustrating situations, classify currentEmotion as "Sarcastic" and set isSarcastic to true.
+- DO NOT be tricked by surface-level positive words when used sarcastically!
+- valenceScore: 0 = Very Unpleasant/Sad/Stressed/Sarcastic Frustration, 50 = Neutral, 100 = Very Pleasant/Happy/Calm.
+- For Sarcastic messages, set valenceScore to LOW (< 35) because the underlying sentiment is annoyance or distress, and arousalScore to moderate-to-high (50-80).
 - NEGATION / IMPLIED STRESS: "haven't studied for test", "not happy", "stress ho raha", "exam in a week" MUST be scored as negative valence (< 35) and high arousal (> 70) for Stressed/Anxious! Never label unstudied exam panic as Calm.
 
 LINE 2 REQUIREMENT: Start your conversational response on a new line with:
-REPLY: <Your friendly, warm reply>
+REPLY: <Your friendly, empathetic reply that acknowledges their sarcasm with light understanding and support>
 
 CUSSING & BOUNDARY RULES:
 - If user uses bad words (bc, bsdk, fuck, etc.), match their conversational tone naturally as a close buddy.
 - HARD BOUNDARY: If user asks you to stop swearing (e.g. "gali mat de", "don't cuss", "stop bad words"), IMMEDIATELY apologize in 1 short sentence, drop all profanity, and NEVER swear again in that conversation.`;
 
-app.get("/", (req, res) => {
-  res.send("Backend running 🚀");
-});
-
 app.post("/chat", async (req, res) => {
   try {
-    const { message, systemContext, history = [], model: requestedModel } = req.body;
-    console.log("Request received:", message, "Requested model:", requestedModel || "Default");
+    const { message, history = [], model: requestedModel } = req.body;
 
     const conversationHistory = history
       .filter((msg) => !msg.loading && !msg.streaming && msg.text)
@@ -67,17 +54,12 @@ app.post("/chat", async (req, res) => {
         content: msg.text,
       }));
 
-    // Build dynamic priority list: requested model first, followed by fallbacks
-    const priorityList = requestedModel && ALL_MODELS.includes(requestedModel)
-      ? [requestedModel, ...ALL_MODELS.filter(m => m !== requestedModel)]
-      : ALL_MODELS;
+    const priorityList = requestedModel && MODELS.includes(requestedModel)
+      ? [requestedModel, ...MODELS.filter((m) => m !== requestedModel)]
+      : MODELS;
 
     let stream = null;
     let usedModel = null;
-
-    const fullSystemPrompt = systemContext
-      ? `${SYSTEM_PROMPT}\n\n[Dynamic Context: ${systemContext}]`
-      : SYSTEM_PROMPT;
 
     for (const model of priorityList) {
       try {
@@ -86,20 +68,18 @@ app.post("/chat", async (req, res) => {
           temperature: 0.6,
           max_tokens: 1000,
           stream: true,
-          tool_choice: "none",
-          reasoning_format: "hidden",
+          tool_choice: "none", // Explicitly disable tool-use parsing to prevent tool_use_failed error
           messages: [
-            { role: "system", content: fullSystemPrompt },
+            { role: "system", content: SYSTEM_PROMPT },
             ...conversationHistory,
             { role: "user", content: message },
           ],
         });
-        
         usedModel = model;
         console.log(`✅ Using model: ${model}`);
         break;
       } catch (err) {
-        console.warn(`❌ Model ${model} failed or timed out: ${err.message}`);
+        console.warn(`❌ Model ${model} failed: ${err.message}`);
       }
     }
 
@@ -108,10 +88,7 @@ app.post("/chat", async (req, res) => {
     res.setHeader("Connection", "keep-alive");
 
     if (!stream) {
-      console.warn("⚠️ All Groq models failed. Serving local mock response.");
-      const mockText = "Groq's free tier is temporarily rate-limiting us 🛑 — but your code is working perfectly! Try again in a few seconds!";
-      res.write(`data: ${JSON.stringify({ analytics: { currentEmotion: "Neutral", confidence: 85, valenceScore: 50, arousalScore: 50, language: "English", intent: "Statement", toxicity: "Low", profanityDetected: false, reason: "Local failsafe triggered." } })}\n\n`);
-      res.write(`data: ${JSON.stringify({ done: true, reply: mockText })}\n\n`);
+      res.write(`data: ${JSON.stringify({ done: true, delta: "Services temporarily busy. Try again!" })}\n\n`);
       return res.end();
     }
 
@@ -119,17 +96,21 @@ app.post("/chat", async (req, res) => {
     let analyticsExtracted = false;
     let replyText = "";
 
+    // Wrap iterator in try-catch so tool errors or network hiccups don't crash the connection
     try {
       for await (const chunk of stream) {
         let delta = chunk.choices[0]?.delta?.content ?? "";
         if (!delta) continue;
 
-        let cleanDelta = delta.replace(/^REPLY:\s*/i, "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/<\/?think>/gi, "");
+        // Strip reasoning <think> blocks
+        delta = delta.replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/<\/?think>/gi, "");
+        if (!delta) continue;
 
         if (!analyticsExtracted) {
-          buffer += cleanDelta;
+          buffer += delta;
 
-          const analyticsMatch = buffer.match(/ANALYTICS:\s*(\{[\s\S]*?\})\s*\n?/i);
+          // Flexible Regex: Catches ANALYTICS: {...} OR bare JSON {"currentEmotion":...}
+          const analyticsMatch = buffer.match(/(?:ANALYTICS:\s*)?(\{[\s\S]*?"currentEmotion"[\s\S]*?\})\s*\n?/i);
           if (analyticsMatch) {
             try {
               const analyticsObj = JSON.parse(analyticsMatch[1]);
@@ -146,14 +127,13 @@ app.post("/chat", async (req, res) => {
               res.write(`data: ${JSON.stringify({ delta: rest })}\n\n`);
             }
           } else if (buffer.length > 300) {
-            // Failsafe if model skips ANALYTICS header
+            // Failsafe fallback
             analyticsExtracted = true;
-            replyText += buffer;
-            res.write(`data: ${JSON.stringify({ delta: buffer })}\n\n`);
+            replyText += buffer.replace(/^\s*REPLY:\s*/i, "");
+            res.write(`data: ${JSON.stringify({ delta: replyText })}\n\n`);
           }
         } else {
-          // Strip any late-injected REPLY: tags
-          cleanDelta = cleanDelta.replace(/^\s*REPLY:\s*/i, "");
+          let cleanDelta = delta.replace(/^\s*REPLY:\s*/i, "");
           if (cleanDelta) {
             replyText += cleanDelta;
             res.write(`data: ${JSON.stringify({ delta: cleanDelta })}\n\n`);
@@ -171,17 +151,10 @@ app.post("/chat", async (req, res) => {
     res.write(`data: ${JSON.stringify({ done: true, reply: replyText })}\n\n`);
     res.end();
 
-
-
   } catch (error) {
     console.error("Chat route error:", error);
-    if (!res.headersSent) {
-      res.status(500).json({ error: error.message });
-    }
+    if (!res.headersSent) res.status(500).json({ error: error.message });
   }
 });
 
-
-app.listen(5000, () => {
-  console.log("Server running on http://localhost:5000");
-});
+app.listen(5000, () => console.log("Server running on port 5000 🚀"));
