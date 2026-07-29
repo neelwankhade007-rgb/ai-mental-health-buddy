@@ -35,12 +35,13 @@ export const detectLanguage = (text) => {
     "dimag", "kharab", "kya", "hai", "ho", "raha", "rahi", "gaya", "gayi", "bhi",
     "karo", "kisi", "mujh", "tujh", "mera", "meri", "tere", "teri", "bahut", "bohot",
     "sala", "saala", "pagal", "kuch", "sab", "ab", "kab", "tab", "nahi", "nhi", "pata",
-    "samajh", "batao", "sun", "apna", "apni", "kaun", "kahan", "kaise", "hain", "hoga"
+    "samajh", "batao", "sun", "apna", "apni", "kaun", "kahan", "kaise", "hain", "hoga",
+    "gali", "galiyan", "diyo", "diya", "de", "mat", "chhod", "teriko", "bekar", "kisa", "masti", "shamil"
   ];
 
   const words = clean.split(/\s+/);
   const hinglishCount = words.filter(w => hinglishWords.includes(w.replace(/[^a-z*]/g, ""))).length;
-  if (hinglishCount >= 1 || /dimag kharab|tension ho|mood kharab|yaar bc|bc kya/.test(clean)) {
+  if (hinglishCount >= 1 || /dimag kharab|tension ho|mood kharab|yaar bc|bc kya|gali mat/.test(clean)) {
     return "Hinglish";
   }
 
@@ -73,6 +74,12 @@ const parseProfanityContext = (text) => {
   if (!text) return { hasProfanity: false, intent: "Normal", profanityType: "None", profanityCount: 0 };
   const clean = text.toLowerCase();
   
+  // Boundary setting check (e.g., "gali mat de", "tu gali kyu diya", "don't cuss", "stop swearing")
+  const boundaryRegex = /\b(gali mat|gali kyu|mat de|don't cuss|dont cuss|stop cussing|stop swearing|no bad words|stop using bad words|gali mat do)\b/i;
+  if (boundaryRegex.test(clean)) {
+    return { hasProfanity: false, intent: "Boundary Setting", profanityType: "None", profanityCount: 0 };
+  }
+
   // Masked or explicit profanity regex matcher
   const profanityMatches = clean.match(/\b(bc|b\*c|mc|m\*c|bsdk|bhosdike|chutiya|ch\*tiya|fuck|fck|fucck|gandu|g@ndu|saala|sala|pissed|shit)\b/gi) || [];
   const hasProfanity = profanityMatches.length > 0;
@@ -81,6 +88,7 @@ const parseProfanityContext = (text) => {
   if (!hasProfanity) {
     return { hasProfanity: false, intent: "Normal", profanityType: "None", profanityCount: 0 };
   }
+
 
   // Explicit Hostile Anger check
   const hostileRegex = /\b(fuck off|shut it down|shut up|get lost|hate you|kill you|destroy|shut the fuck up)\b/i;
@@ -105,7 +113,7 @@ const parseProfanityContext = (text) => {
 // Advanced Contextual Multilingual Emotion Dictionary
 const MULTILINGUAL_EMOTION_DICT = {
   Anxious: {
-    phrases: ["anxious", "kinda anxious", "kind of anxious", "nervous", "scared", "fear", "afraid", "panic", "panicking", "worried", "worry", "unsettled", "freaking out", "terrified", "tension ho rahi", "tension", "darr lag raha"],
+    phrases: ["anxious", "kinda anxious", "kind of anxious", "nervous", "scared", "fear", "afraid", "panic", "panicking", "worried", "worry", "unsettled", "freaking out", "terrified", "tension ho rahi", "tension", "darr lag raha", "havent studied", "haven't studied", "test in a week", "exam in", "test tomorrow", "exams coming", "zero preparation", "padhai nahi hui", "kuch nahi padha", "syllabus remaining", "backlog"],
     score: 84
   },
   Frustrated: {
@@ -125,9 +133,10 @@ const MULTILINGUAL_EMOTION_DICT = {
     score: 86
   },
   Stressed: {
-    phrases: ["stressed", "stress", "overwhelmed", "pressure", "deadlines", "exam", "exams", "burnout", "burnt out", "too much work", "bohot kaam"],
+    phrases: ["stressed", "stress", "overwhelmed", "pressure", "deadlines", "exam", "exams", "burnout", "burnt out", "too much work", "bohot kaam", "havent studied", "haven't studied", "test in a week", "exam in", "test tomorrow", "exams coming", "zero preparation", "padhai nahi hui", "kuch nahi padha", "syllabus remaining", "backlog"],
     score: 84
   },
+
   Overwhelmed: {
     phrases: ["overwhelmed", "can't handle", "too much", "bohot jyada"],
     score: 85
@@ -196,6 +205,8 @@ export const calculateCurrentMessageEmotion = (text, backendMoodHint) => {
   }
 
   const cleanText = text.toLowerCase().trim();
+  const negationRegex = /\b(not|never|nhi|nahi|no|don't|dont|isnt|isn't|aint|hardly)\b/i;
+  const hasNegation = negationRegex.test(cleanText);
 
   // Explicit Playful Context Overrides (e.g. profanity with laughter)
   if (profanityData.profanityType === "Playful Banter") {
@@ -230,7 +241,24 @@ export const calculateCurrentMessageEmotion = (text, backendMoodHint) => {
     }
   });
 
+  // Negation Signal Inversion Override (e.g. "not happy", "nhi khush", "not stressed")
+  if (matchedEmotion && hasNegation) {
+    const POSITIVE_EMOTIONS = ["Happy", "Excited", "Motivated", "Calm", "Grateful", "Playful", "Hopeful"];
+    const NEGATIVE_EMOTIONS = ["Stressed", "Anxious", "Angry", "Sad", "Frustrated", "Overwhelmed", "Lonely", "Disappointed"];
+
+    if (POSITIVE_EMOTIONS.includes(matchedEmotion)) {
+      matchedEmotion = "Sad";
+      highestScore = 85;
+      matchedPhrase = `not ${matchedPhrase}`;
+    } else if (NEGATIVE_EMOTIONS.includes(matchedEmotion)) {
+      matchedEmotion = "Calm";
+      highestScore = 80;
+      matchedPhrase = `not ${matchedPhrase}`;
+    }
+  }
+
   if (!matchedEmotion && backendMoodHint && BACKEND_MOOD_MAP[backendMoodHint] && BACKEND_MOOD_MAP[backendMoodHint] !== "Neutral") {
+
     matchedEmotion = BACKEND_MOOD_MAP[backendMoodHint];
     highestScore = 78;
     matchedPhrase = backendMoodHint.toLowerCase();
@@ -397,11 +425,21 @@ export const analyzeMoodAndIntensity = (text, backendMoodHint, previousMoodState
     }
   });
 
-  // 4. Trajectory array for graph
+  // 4. Valence & Arousal 2D Coordinate Calculation
+  const conf = currentLayer.confidences;
+  const positiveConf = (conf.Happy || 0) + (conf.Excited || 0) + (conf.Motivated || 0) + (conf.Calm || 0) + (conf.Grateful || 0) + (conf.Playful || 0) + (conf.Hopeful || 0);
+  const negativeConf = (conf.Sad || 0) + (conf.Angry || 0) + (conf.Anxious || 0) + (conf.Stressed || 0) + (conf.Frustrated || 0) + (conf.Overwhelmed || 0) + (conf.Disappointed || 0);
+  const valenceScore = Math.max(5, Math.min(95, Math.round(50 + (positiveConf - negativeConf) / 2)));
+
+  const highArousalConf = (conf.Excited || 0) + (conf.Angry || 0) + (conf.Anxious || 0) + (conf.Stressed || 0) + (conf.Frustrated || 0) + (conf.Overwhelmed || 0) + (conf.Motivated || 0);
+  const lowArousalConf = (conf.Calm || 0) + (conf.Tired || 0) + (conf.Sad || 0) + (conf.Lonely || 0) + (conf.Neutral || 0);
+  const arousalScore = Math.max(5, Math.min(95, Math.round(50 + (highArousalConf - lowArousalConf) / 2)));
+
+  // Trajectory array for backwards compatibility
   const rawPositivityArray = allLayerScores.map(res => {
-    const conf = res.confidences;
-    const pos = (conf.Happy || 0) + (conf.Excited || 0) + (conf.Motivated || 0) + (conf.Calm || 0) + (conf.Playful || 0);
-    const neg = (conf.Sad || 0) + (conf.Angry || 0) + (conf.Anxious || 0) + (conf.Stressed || 0) + (conf.Frustrated || 0);
+    const c = res.confidences;
+    const pos = (c.Happy || 0) + (c.Excited || 0) + (c.Motivated || 0) + (c.Calm || 0) + (c.Playful || 0);
+    const neg = (c.Sad || 0) + (c.Angry || 0) + (c.Anxious || 0) + (c.Stressed || 0) + (c.Frustrated || 0);
     return Math.max(10, Math.min(95, 50 + (pos - neg) / 2));
   });
 
@@ -429,7 +467,10 @@ export const analyzeMoodAndIntensity = (text, backendMoodHint, previousMoodState
     baselineMood,
     currentMood: currentLayer.emotion,
     confidences: currentLayer.confidences,
+    valenceScore,
+    arousalScore,
     trajectory,
     explanation: `${currentLayer.reason} Language detected: ${currentLayer.language}. Intent: ${currentLayer.intent}.`
   };
 };
+

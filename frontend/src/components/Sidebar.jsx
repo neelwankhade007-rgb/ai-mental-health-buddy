@@ -35,22 +35,23 @@ export default function Sidebar({
 
   return (
     <>
-      {/* Mobile backdrop */}
+      {/* Mobile / Tablet backdrop overlay (< 1024px) */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-xs z-40 md:hidden"
+          className="fixed inset-0 bg-black/50 backdrop-blur-md z-40 lg:hidden transition-opacity duration-300"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       {/* ── Sidebar Container ── */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 md:relative md:z-auto w-[260px] flex-shrink-0 flex flex-col
+        className={`fixed inset-y-0 left-0 z-50 lg:relative lg:z-auto w-[260px] flex-shrink-0 flex flex-col
           bg-[#FCFCFD] dark:bg-[#0A0712] border-r border-[#E7E7EF] dark:border-white/5
-          text-[#18181B] dark:text-gray-200 font-sans shadow-sm transition-all duration-300 ${
-            sidebarOpen ? "translate-x-0 md:w-[260px]" : "-translate-x-full md:w-0 md:translate-x-0"
+          text-[#18181B] dark:text-gray-200 font-sans shadow-xl lg:shadow-none transition-all duration-300 ${
+            sidebarOpen ? "translate-x-0 lg:w-[260px]" : "-translate-x-full lg:w-0 lg:translate-x-0"
           } overflow-hidden`}
       >
+
         {/* Brand Header */}
         <div className="p-4 flex items-center justify-between border-b border-[#E7E7EF] dark:border-white/5">
           <div className="flex items-center gap-2.5">

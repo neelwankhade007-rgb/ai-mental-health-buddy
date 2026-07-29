@@ -64,15 +64,43 @@ function App() {
     warmupBackend();
   }, []);
 
-  // ── Sidebar ────────────────────────────────────────────────────────────────
+  // ── Sidebar & Drawer State (Breakpoint 1024px) ─────────────────────────────
   const [sidebarOpen, setSidebarOpen] = useState(() => {
     if (typeof window !== "undefined") {
-      return window.innerWidth >= 768;
+      return window.innerWidth >= 1024;
     }
     return true;
   });
 
+  const [vibeAnalysisOpen, setVibeAnalysisOpen] = useState(() => {
+    if (typeof window !== "undefined") {
+      return window.innerWidth >= 1024;
+    }
+    return false;
+  });
+
   const lastWidth = useRef(typeof window !== "undefined" ? window.innerWidth : 1024);
+
+  // Mobile Drawer Mutual Exclusion handlers (< 1024px)
+  const handleSetSidebarOpen = (valOrFn) => {
+    setSidebarOpen((prev) => {
+      const next = typeof valOrFn === "function" ? valOrFn(prev) : valOrFn;
+      if (next && window.innerWidth < 1024) {
+        setVibeAnalysisOpen(false);
+      }
+      return next;
+    });
+  };
+
+  const handleSetVibeAnalysisOpen = (valOrFn) => {
+    setVibeAnalysisOpen((prev) => {
+      const next = typeof valOrFn === "function" ? valOrFn(prev) : valOrFn;
+      if (next && window.innerWidth < 1024) {
+        setSidebarOpen(false);
+      }
+      return next;
+    });
+  };
 
   const [moodDetectionEnabled, setMoodDetectionEnabled] = useState(() => {
     try {
@@ -85,10 +113,15 @@ function App() {
     localStorage.setItem("moodDetectionEnabled", JSON.stringify(moodDetectionEnabled));
   }, [moodDetectionEnabled]);
 
-  const [vibeAnalysisOpen, setVibeAnalysisOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   // Settings State & Persistence
+  const [selectedModel, setSelectedModel] = useState(() => {
+    try { return localStorage.getItem("setting_selectedModel") || "openai/gpt-oss-120b"; } catch { return "openai/gpt-oss-120b"; }
+  });
+
+
+
   const [sensitivity, setSensitivity] = useState(() => {
     try { return localStorage.getItem("setting_sensitivity") || "Medium"; } catch { return "Medium"; }
   });
@@ -102,10 +135,12 @@ function App() {
     try { return localStorage.getItem("setting_language") || "en"; } catch { return "en"; }
   });
 
+  useEffect(() => { localStorage.setItem("setting_selectedModel", selectedModel); }, [selectedModel]);
   useEffect(() => { localStorage.setItem("setting_sensitivity", sensitivity); }, [sensitivity]);
   useEffect(() => { localStorage.setItem("setting_aiTone", aiTone); }, [aiTone]);
   useEffect(() => { localStorage.setItem("setting_fontSize", fontSize); }, [fontSize]);
   useEffect(() => { localStorage.setItem("setting_language", language); }, [language]);
+
 
   const clearAllData = () => {
     const conv = freshConversation();
@@ -117,10 +152,12 @@ function App() {
   useEffect(() => {
     const handleResize = () => {
       const width = window.innerWidth;
-      if (width < 768 && lastWidth.current >= 768) {
+      if (width < 1024 && lastWidth.current >= 1024) {
         setSidebarOpen(false);
-      } else if (width >= 768 && lastWidth.current < 768) {
+        setVibeAnalysisOpen(false);
+      } else if (width >= 1024 && lastWidth.current < 1024) {
         setSidebarOpen(true);
+        setVibeAnalysisOpen(true);
       }
       lastWidth.current = width;
     };
@@ -188,7 +225,7 @@ function App() {
     setConversations((prev) => [conv, ...prev]);
     setActiveId(conv.id);
     setInput("");
-    if (window.innerWidth < 768) {
+    if (window.innerWidth < 1024) {
       setSidebarOpen(false);
     }
   };
@@ -209,7 +246,7 @@ function App() {
 
   const abortControllerRef = useRef(null);
 
-  // ── Send ───────────────────────────────────────────────────────────────────
+  // ── Send Message ───────────────────────────────────────────────────────────
   const sendMessage = async (overrideInput) => {
     const userInput = (typeof overrideInput === 'string' ? overrideInput : input).trim();
     if (!userInput || loading || !activeId) return;
@@ -227,32 +264,41 @@ function App() {
     const streamingMsgId = generateId();
     const streamingMsg = { id: streamingMsgId, text: "", sender: "bot", time, streaming: true };
 
+    // Real-Time Sync: Instantly calculate emotion gauge state from user input
+    const instantMoodState = moodDetectionEnabled
+      ? analyzeMoodAndIntensity(userInput, "Neutral", currentMoodState, [...messages, userMsg])
+      : currentMoodState;
+
     updateConversation(activeId, (c) => {
       const isFirst = !c.messages.some((m) => m.sender === "user");
       return {
         messages: [...c.messages, userMsg, streamingMsg],
+        moodState: instantMoodState,
         ...(isFirst ? { title: userInput.slice(0, 42) } : {}),
       };
     });
 
     try {
       const history = messages.filter((m) => !m.loading && !m.streaming);
-      let apiMessage = userInput;
+      
+      let systemContext = "";
       if (moodDetectionEnabled) {
-        const detectedCurr = currentMoodState.currentEmotion || currentMoodState.currentMood || "Neutral";
-        const detectedBase = currentMoodState.baselineMood || "Neutral";
-        const currConf = currentMoodState.confidences?.[detectedCurr] || 0;
-        apiMessage = `[System Context - Mood Detection Active: Current Emotion="${detectedCurr}" (${currConf}%), Baseline="${detectedBase}". AI Persona Style="${aiTone}". Note: If user uses bad words or cuss words (bc, bsdk, etc.), mirror their conversational tone naturally with playful cuss words as a real friend.]\n\n${userInput}`;
+        const detectedCurr = instantMoodState.currentEmotion || instantMoodState.currentMood || "Neutral";
+        const detectedBase = instantMoodState.baselineMood || "Neutral";
+        const currConf = instantMoodState.confidences?.[detectedCurr] || 0;
+        systemContext = `Mood Detection Active: Current Emotion="${detectedCurr}" (${currConf}%), Baseline="${detectedBase}". AI Persona Style="${aiTone}". Note: If user uses bad words or cuss words, mirror their tone naturally with friendly slang, BUT if the user sets a boundary about cussing/gali (e.g., "gali mat de", "don't cuss", "itna gali kyu diya"), strictly do not use any bad words and apologize warmly.`;
       } else {
-        apiMessage = `[System Context - AI Persona Style="${aiTone}". If user uses bad words/cuss words, mirror their tone with casual cuss words.]\n\n${userInput}`;
+        systemContext = `AI Persona Style="${aiTone}". Note: If the user sets a boundary about cussing/gali (e.g., "gali mat de", "don't cuss"), strictly do not use any bad words.`;
       }
 
       const res = await fetch(`${API_BASE_URL}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: apiMessage, history }),
+        body: JSON.stringify({ message: userInput, systemContext, history, model: selectedModel }),
         signal: abortControllerRef.current.signal
       });
+
+
 
       if (!res.ok) throw new Error("API error");
 
@@ -306,28 +352,13 @@ function App() {
       };
 
       updateConversation(activeId, (c) => {
-        const fallbackMoodState = c.moodState ?? {
-          currentEmotion: "Neutral",
-          baselineMood: "Neutral",
-          currentMood: "Neutral",
-          confidences: {
-            Happy: 0, Neutral: 100, Sad: 0, Angry: 0, Anxious: 0,
-            Stressed: 0, Excited: 0, Motivated: 0, Tired: 0, Calm: 0
-          },
-          explanation: "Initial state."
-        };
         const nextMoodState = moodDetectionEnabled
-          ? analyzeMoodAndIntensity(userInput, currentMood, fallbackMoodState, c.messages)
-          : fallbackMoodState;
-
-        const moodStateChanged = !c.moodState ||
-          c.moodState.currentEmotion !== nextMoodState.currentEmotion ||
-          c.moodState.baselineMood !== nextMoodState.baselineMood ||
-          JSON.stringify(c.moodState.confidences) !== JSON.stringify(nextMoodState.confidences);
+          ? analyzeMoodAndIntensity(userInput, currentMood, c.moodState, c.messages)
+          : c.moodState;
 
         return {
           messages: c.messages.map((m) => (m.id === streamingMsgId ? botMsg : m)),
-          ...(moodStateChanged ? { moodState: nextMoodState } : {})
+          moodState: nextMoodState
         };
       });
     } catch (error) {
@@ -374,10 +405,10 @@ function App() {
   );
 
   return (
-    <div className="h-screen flex font-sans overflow-hidden bg-[#F7F8FC] dark:bg-[#0c0914] text-[#18181B] dark:text-gray-100 transition-colors duration-300">
+    <div className="h-dvh min-h-dvh flex font-sans overflow-hidden bg-[#F7F8FC] dark:bg-[#0c0914] text-[#18181B] dark:text-gray-100 transition-colors duration-300">
       <Sidebar
         sidebarOpen={sidebarOpen}
-        setSidebarOpen={setSidebarOpen}
+        setSidebarOpen={handleSetSidebarOpen}
         conversations={conversations}
         activeId={activeId}
         setActiveId={setActiveId}
@@ -389,8 +420,8 @@ function App() {
         setSettingsOpen={setSettingsOpen}
       />
 
-      <div className="flex-1 flex flex-col min-w-0 relative bg-[#F7F8FC] dark:bg-[#0c0914] transition-colors duration-300">
-        {/* Decorative blobs */}
+      <div className="flex-1 flex flex-col min-w-0 relative bg-[#F7F8FC] dark:bg-[#0c0914] transition-colors duration-300 overflow-hidden">
+        {/* Decorative background blobs */}
         <div className="pointer-events-none absolute top-0 left-0 w-full h-full overflow-hidden z-0">
           <div className="absolute top-[-5%] right-[10%] w-80 h-80 bg-purple-200/20 dark:bg-pink-500/10 rounded-full blur-3xl" />
           <div className="absolute bottom-[10%] left-[5%] w-64 h-64 bg-violet-200/20 dark:bg-violet-500/10 rounded-full blur-3xl" />
@@ -398,10 +429,11 @@ function App() {
         </div>
 
         <Header
-          setSidebarOpen={setSidebarOpen}
+          sidebarOpen={sidebarOpen}
+          setSidebarOpen={handleSetSidebarOpen}
           moodDetectionEnabled={moodDetectionEnabled}
           setMoodDetectionEnabled={setMoodDetectionEnabled}
-          setVibeAnalysisOpen={setVibeAnalysisOpen}
+          setVibeAnalysisOpen={handleSetVibeAnalysisOpen}
           isDarkMode={isDarkMode}
           setIsDarkMode={setIsDarkMode}
         />
@@ -413,6 +445,7 @@ function App() {
           quickPrompts={quickPrompts}
           sendQuickPrompt={sendQuickPrompt}
           chatEndRef={chatEndRef}
+          fontSize={fontSize}
         />
 
         <InputBar
@@ -420,12 +453,15 @@ function App() {
           setInput={setInput}
           loading={loading}
           sendMessage={sendMessage}
+          selectedModel={selectedModel}
+          setSelectedModel={setSelectedModel}
         />
+
       </div>
 
       <VibeAnalysisDrawer
         vibeAnalysisOpen={vibeAnalysisOpen}
-        setVibeAnalysisOpen={setVibeAnalysisOpen}
+        setVibeAnalysisOpen={handleSetVibeAnalysisOpen}
         currentMoodState={currentMoodState}
       />
 
@@ -436,6 +472,8 @@ function App() {
         setIsDarkMode={setIsDarkMode}
         moodDetectionEnabled={moodDetectionEnabled}
         setMoodDetectionEnabled={setMoodDetectionEnabled}
+        selectedModel={selectedModel}
+        setSelectedModel={setSelectedModel}
         sensitivity={sensitivity}
         setSensitivity={setSensitivity}
         aiTone={aiTone}
@@ -446,8 +484,9 @@ function App() {
         setLanguage={setLanguage}
         clearAllData={clearAllData}
       />
+
     </div>
   );
 }
 
-export default App;
+export default App;

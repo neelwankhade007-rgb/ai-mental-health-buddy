@@ -8,10 +8,14 @@ export default function ChatArea({
   affirmation,
   quickPrompts,
   sendQuickPrompt,
-  chatEndRef
+  chatEndRef,
+  fontSize = "medium"
 }) {
+  const fontSizeClass = fontSize === "small" ? "text-xs" : fontSize === "large" ? "text-base" : "text-sm";
+
   return (
-    <main className="relative z-10 flex-1 overflow-y-auto py-6 px-4 sm:px-8 space-y-6 max-w-3xl w-full mx-auto scroll-smooth font-sans">
+    <main className="relative z-10 flex-1 min-w-0 overflow-y-auto py-6 px-3 sm:px-8 space-y-6 max-w-3xl w-full mx-auto scroll-smooth font-sans transition-all duration-300">
+
       {/* Quick Prompts / Welcome on fresh chat */}
       {messages.length <= 1 && (
         <div className="space-y-4 py-4">
@@ -66,12 +70,13 @@ export default function ChatArea({
 
             {/* Bubble */}
             <div
-              className={`px-5 py-3.5 text-sm leading-relaxed break-words rounded-2xl ${
+              className={`px-5 py-3.5 ${fontSizeClass} leading-relaxed break-words rounded-2xl ${
                 msg.sender === "user"
                   ? "bg-gradient-to-r from-purple-600 to-indigo-600 dark:bg-[#4f39f6] text-white rounded-tr-xs shadow-sm font-medium"
                   : "bg-white dark:bg-[#181528] text-[#18181B] dark:text-gray-200 border border-[#E7E7EF] dark:border-white/5 rounded-tl-xs shadow-xs"
               }`}
             >
+
               {msg.sender === "bot" && (msg.streaming || msg.loading) && !msg.text ? (
                 <div className="flex gap-1.5 items-center py-1">
                   <span className="w-2 h-2 rounded-full bg-purple-400 animate-bounce" style={{ animationDelay: "0ms" }} />

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { X, Sliders, Shield, Monitor, Sparkles, Trash2, Check, Moon, Sun, Type, Globe, MessageSquareHeart } from "lucide-react";
+import { X, Sliders, Shield, Monitor, Sparkles, Trash2, Check, Moon, Sun, Type, Globe, Cpu } from "lucide-react";
 
 export default function SettingsModal({
   settingsOpen,
@@ -8,6 +8,11 @@ export default function SettingsModal({
   setIsDarkMode,
   moodDetectionEnabled,
   setMoodDetectionEnabled,
+  selectedModel = "openai/gpt-oss-120b",
+  setSelectedModel,
+
+
+
   sensitivity,
   setSensitivity,
   aiTone,
@@ -18,6 +23,7 @@ export default function SettingsModal({
   setLanguage,
   clearAllData
 }) {
+
   const [activeTab, setActiveTab] = useState("general");
   const [clearedNotice, setClearedNotice] = useState(false);
 
@@ -52,14 +58,14 @@ export default function SettingsModal({
           </button>
         </div>
 
-        {/* Modal Body Container with Side Tabs */}
-        <div className="flex flex-1 min-h-0">
+        {/* Modal Body Container with Side/Top Tabs */}
+        <div className="flex flex-col sm:flex-row flex-1 min-h-0 overflow-y-auto sm:overflow-y-hidden">
           
-          {/* Left Navigation Tabs */}
-          <div className="w-48 border-r border-[#E7E7EF] dark:border-white/5 p-3 space-y-1.5 bg-[#FCFCFD] dark:bg-black/20 flex-shrink-0">
+          {/* Navigation Tabs (Horizontal on mobile, Side panel on sm+) */}
+          <div className="w-full sm:w-48 border-b sm:border-b-0 sm:border-r border-[#E7E7EF] dark:border-white/5 p-2.5 sm:p-3 flex sm:flex-col gap-1.5 overflow-x-auto sm:overflow-x-visible bg-[#FCFCFD] dark:bg-black/20 flex-shrink-0 no-scrollbar">
             <button
               onClick={() => setActiveTab("general")}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-left transition-all duration-200 ${
+              className={`flex-shrink-0 sm:w-full flex items-center gap-2 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-semibold text-left transition-all duration-200 ${
                 activeTab === "general"
                   ? "bg-violet-600 text-white shadow-md shadow-violet-600/20"
                   : "text-[#52525B] dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-[#18181B] dark:hover:text-white"
@@ -71,7 +77,7 @@ export default function SettingsModal({
 
             <button
               onClick={() => setActiveTab("mood")}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-left transition-all duration-200 ${
+              className={`flex-shrink-0 sm:w-full flex items-center gap-2 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-semibold text-left transition-all duration-200 ${
                 activeTab === "mood"
                   ? "bg-violet-600 text-white shadow-md shadow-violet-600/20"
                   : "text-[#52525B] dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-[#18181B] dark:hover:text-white"
@@ -83,7 +89,7 @@ export default function SettingsModal({
 
             <button
               onClick={() => setActiveTab("privacy")}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-left transition-all duration-200 ${
+              className={`flex-shrink-0 sm:w-full flex items-center gap-2 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-semibold text-left transition-all duration-200 ${
                 activeTab === "privacy"
                   ? "bg-violet-600 text-white shadow-md shadow-violet-600/20"
                   : "text-[#52525B] dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-[#18181B] dark:hover:text-white"
@@ -95,7 +101,8 @@ export default function SettingsModal({
           </div>
 
           {/* Right Tab Content Panels */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-6 scrollbar-thin scrollbar-thumb-white/10">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 scrollbar-thin scrollbar-thumb-white/10">
+
             
             {/* GENERAL TAB */}
             {activeTab === "general" && (
@@ -205,10 +212,46 @@ export default function SettingsModal({
             {activeTab === "mood" && (
               <div className="space-y-6">
                 
+                {/* AI Model Selector */}
+                <div className="space-y-3">
+                  <h3 className="text-xs font-bold text-[#71717A] dark:text-gray-400 uppercase tracking-wider">AI Language Model</h3>
+                  <div className="p-4 rounded-2xl border border-[#E7E7EF] dark:border-white/5 bg-white dark:bg-white/5 shadow-xs space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2 rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-400">
+                          <Cpu className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-[#18181B] dark:text-white">Active Intelligence Engine</p>
+                          <p className="text-[11px] text-[#71717A] dark:text-gray-400">Select model for chat reasoning and speed</p>
+                        </div>
+                      </div>
+
+                      {setSelectedModel && (
+                        <select
+                          value={selectedModel}
+                          onChange={(e) => setSelectedModel(e.target.value)}
+                          className="text-xs font-semibold bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-xl px-3 py-1.5 text-[#18181B] dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-violet-500 max-w-[200px] truncate"
+                        >
+                          <option value="openai/gpt-oss-120b">GPT OSS 120B (Default - High Intelligence)</option>
+                          <option value="openai/gpt-oss-20b">GPT OSS 20B (Fast & Lightweight)</option>
+                          <option value="qwen/qwen3.6-27b">Qwen 3.6 27B (Balanced Reasoning)</option>
+                          <option value="groq/compound">Groq Compound (Compound Engine)</option>
+                        </select>
+
+
+
+
+                      )}
+                    </div>
+                  </div>
+                </div>
+
                 {/* Detection Controls */}
                 <div className="space-y-3">
                   <h3 className="text-xs font-bold text-[#71717A] dark:text-gray-400 uppercase tracking-wider">Mood Engine Setup</h3>
                   <div className="p-4 rounded-2xl border border-[#E7E7EF] dark:border-white/5 bg-white dark:bg-white/5 shadow-xs space-y-4">
+
                     
                     <div className="flex items-center justify-between">
                       <div>

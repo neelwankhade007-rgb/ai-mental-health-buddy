@@ -23,16 +23,17 @@ const VALID_MOODS = [
   "Love", "Motivated", "Lonely", "Overwhelmed", "Angry", "Grateful", "Tired",
 ];
 
-// Groq free models — extremely fast, hourly rate limits (not daily)
-// Order = priority. First one that works gets used.
-const MODELS = [
-  "llama-3.3-70b-versatile",
-  "llama-3.1-8b-instant",
-  "gemma2-9b-it",
-  "llama3-70b-8192",
+const ALL_MODELS = [
+  "openai/gpt-oss-120b",
+  "openai/gpt-oss-20b",
+  "qwen/qwen3.6-27b",
+  "groq/compound"
 ];
 
+
+
 const SYSTEM_PROMPT = `You are Vibe Catcher, a warm, honest, and genuinely helpful AI mental health buddy made for Indian users.
+
 
 First, silently identify the user's mood. Do NOT output your thinking. Output ONLY the final result.
 
@@ -61,6 +62,8 @@ RESPONSE RULES:
 
 2. YOUR REPLY starts from line 2. Be a real friend — warm, honest, zero corporate fluff.
    - SLANG & CUSS WORD MIRRORING: If the user uses casual Indian cuss words, bad words, or slang (e.g. bc, mc, bsdk, gandu, chutiya, fuck, etc.), MATCH THEIR CONVERSATIONAL TONE naturally! You can use playful or casual cuss words back in a friendly, supportive, or bantering way to sound like a real close buddy. Don't be robotic or overly formal when they're using bad words.
+   - STRICT BOUNDARY OVERRIDE RULE: If the user explicitly asks you to stop swearing or sets a boundary (e.g., "gali mat de", "don't cuss", "stop using bad words", "itna gali kyu diya", "don't swear"), IMMEDIATELY stop using any profanity or cuss words. Apologize warmly in 1 short sentence, and switch permanently to a clean, gentle, and supportive friend tone. Only mirror slang/cussing if the user's VERY LATEST message contains explicit slang/cussing AND they haven't asked you to stop.
+
 
 3. RESPONSE LENGTH:
    - Casual venting / simple feelings → 2-4 sentences, conversational.
@@ -123,8 +126,8 @@ app.get("/", (req, res) => {
 
 app.post("/chat", async (req, res) => {
   try {
-    const { message, history = [] } = req.body;
-    console.log("Request received:", message);
+    const { message, systemContext, history = [], model: requestedModel } = req.body;
+    console.log("Request received:", message, "Requested model:", requestedModel || "Default");
 
     const conversationHistory = history
       .filter((msg) => !msg.loading && !msg.streaming && msg.text)
@@ -133,19 +136,28 @@ app.post("/chat", async (req, res) => {
         content: msg.text,
       }));
 
-    // Try each model in order until one works
+    // Build dynamic priority list: requested model first, followed by fallbacks
+    const priorityList = requestedModel && ALL_MODELS.includes(requestedModel)
+      ? [requestedModel, ...ALL_MODELS.filter(m => m !== requestedModel)]
+      : ALL_MODELS;
+
     let stream = null;
     let usedModel = null;
 
-    for (const model of MODELS) {
+    const fullSystemPrompt = systemContext
+      ? `${SYSTEM_PROMPT}\n\n[Dynamic Context: ${systemContext}]`
+      : SYSTEM_PROMPT;
+
+    for (const model of priorityList) {
       try {
         stream = await openai.chat.completions.create({
           model,
           temperature: 0.7,
           max_tokens: 1000,
           stream: true,
+          reasoning_format: "hidden",
           messages: [
-            { role: "system", content: SYSTEM_PROMPT },
+            { role: "system", content: fullSystemPrompt },
             ...conversationHistory,
             { role: "user", content: message },
           ],
@@ -155,9 +167,11 @@ app.post("/chat", async (req, res) => {
         console.log(`✅ Using model: ${model}`);
         break;
       } catch (err) {
+
         console.warn(`❌ Model ${model} failed or timed out: ${err.message}`);
       }
     }
+
 
     if (!stream) {
       console.warn("⚠️ All Groq models failed. Serving local mock response to prevent UI breakage.");
@@ -186,7 +200,7 @@ app.post("/chat", async (req, res) => {
       return;
     }
 
-    let buffer = "";
+    let fullBuffer = "";
     let moodExtracted = false;
     let mood = "Neutral";
     let replyText = "";
@@ -196,52 +210,44 @@ app.post("/chat", async (req, res) => {
         const delta = chunk.choices[0]?.delta?.content ?? "";
         if (!delta) continue;
 
-        if (!moodExtracted) {
-          buffer += delta;
+        fullBuffer += delta;
 
-          const moodMatch = buffer.match(/MOOD:\s*([A-Za-z]+)\s*\n/i);
+        // Non-blocking MOOD tag detection
+        if (!moodExtracted) {
+          const moodMatch = fullBuffer.match(/MOOD:\s*([A-Za-z]+)/i);
           if (moodMatch) {
-            mood = moodMatch[1].trim();
-            if (!VALID_MOODS.includes(mood)) mood = "Neutral";
-            moodExtracted = true;
-            
-            res.write(`data: ${JSON.stringify({ delta: "", mood })}\n\n`);
-            
-            // Extract everything after the MOOD tag
-            let rest = buffer.substring(moodMatch.index + moodMatch[0].length);
-            rest = rest.replace(/^\s*REPLY:\s*/i, "").trimStart();
-            
-            if (rest) {
-              replyText += rest;
-              res.write(`data: ${JSON.stringify({ delta: rest })}\n\n`);
+            const detectedMood = moodMatch[1].trim();
+            if (VALID_MOODS.includes(detectedMood)) {
+              mood = detectedMood;
             }
-          } else if (buffer.length > 80) {
-            // Failsafe: model ignored format, stream raw immediately
-            console.warn("⚠️ Model ignored format, streaming raw output.");
             moodExtracted = true;
-            replyText += buffer;
-            res.write(`data: ${JSON.stringify({ delta: buffer, mood })}\n\n`);
+            res.write(`data: ${JSON.stringify({ delta: "", mood })}\n\n`);
           }
-        } else {
-          // Once extracted, stream directly
-          // Filter out REPLY: if the model injected it late
-          let cleanDelta = delta;
-          if (replyText.length < 20) {
-            cleanDelta = cleanDelta.replace(/REPLY:\s*/i, "");
-          }
-          
-          if (cleanDelta) {
-            replyText += cleanDelta;
-            res.write(`data: ${JSON.stringify({ delta: cleanDelta })}\n\n`);
-          }
+        }
+
+        // Stream tokens immediately for zero latency across ALL models
+        let cleanDelta = delta;
+
+        // Strip MOOD: or REPLY: or residual <think>...</think> tags if present in initial tokens
+        if (replyText.length < 120) {
+          cleanDelta = cleanDelta
+            .replace(/<think>[\s\S]*?<\/think>/gi, "")
+            .replace(/<think>[\s\S]*/gi, "")
+            .replace(/MOOD:\s*[A-Za-z]+[\s:\-\n]*/gi, "")
+            .replace(/^REPLY:\s*/gi, "");
+        }
+
+        if (cleanDelta) {
+          replyText += cleanDelta;
+          res.write(`data: ${JSON.stringify({ delta: cleanDelta })}\n\n`);
         }
       }
 
-      // Edge case: very short response, stream ended before mood extracted
-      if (!moodExtracted && buffer.length > 0) {
-        res.write(`data: ${JSON.stringify({ delta: buffer.trim(), mood })}\n\n`);
-        replyText = buffer.trim();
-      }
+      // Cleanup reply text (remove any residual reasoning tags)
+      replyText = replyText
+        .replace(/<think>[\s\S]*?<\/think>/gi, "")
+        .replace(/MOOD:\s*[A-Za-z]+[\s:\-\n]*/gi, "")
+        .trim();
     } catch (streamErr) {
       console.error("Streaming error:", streamErr);
       res.write(`data: ${JSON.stringify({ delta: "\n[Connection interrupted]", error: true })}\n\n`);
@@ -249,6 +255,8 @@ app.post("/chat", async (req, res) => {
 
     res.write(`data: ${JSON.stringify({ done: true, mood, reply: replyText })}\n\n`);
     res.end();
+
+
 
   } catch (error) {
     console.error("Top-level error:", error.message);

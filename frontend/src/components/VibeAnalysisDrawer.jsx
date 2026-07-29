@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Activity, X, Lightbulb, TrendingUp, Compass, Globe, ShieldAlert, AlertTriangle, MessageCircle } from "lucide-react";
 
 const MOOD_EMOJIS = {
@@ -87,6 +87,8 @@ export default function VibeAnalysisDrawer({
   setVibeAnalysisOpen,
   currentMoodState
 }) {
+  const [activeHoverIdx, setActiveHoverIdx] = useState(null);
+
   const currentEmotion = currentMoodState.currentEmotion || currentMoodState.currentMood || "Anxious";
   const currentEmotionConfidence = currentMoodState.currentEmotionConfidence || currentMoodState.confidences?.[currentEmotion] || 82;
   const conversationTrend = currentMoodState.conversationTrend || "Mostly Calm (↑ Anxiety increasing)";
@@ -111,12 +113,23 @@ export default function VibeAnalysisDrawer({
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (currentEmotionConfidence / 100) * circumference;
 
-  // SVG Spline calculations
-  const points = trajectory.map((val, idx) => ({
-    x: 10 + (idx / 6) * 240,
-    y: 80 - (val / 100) * 65,
-    val
-  }));
+  // SVG Spline calculations for Valence Area Chart
+  const svgWidth = 260;
+  const svgHeight = 90;
+  const paddingX = 15;
+  const paddingY = 15;
+  const chartW = svgWidth - paddingX * 2;
+  const chartH = svgHeight - paddingY * 2;
+
+  const points = trajectory.map((val, idx) => {
+    const divisor = Math.max(1, trajectory.length - 1);
+    return {
+      x: paddingX + (idx / divisor) * chartW,
+      y: svgHeight - paddingY - (val / 100) * chartH,
+      val: Math.round(val),
+      label: idx === trajectory.length - 1 ? "Latest" : `Msg ${idx + 1}`
+    };
+  });
 
   let pathD = `M ${points[0].x} ${points[0].y}`;
   for (let i = 0; i < points.length - 1; i++) {
@@ -125,7 +138,7 @@ export default function VibeAnalysisDrawer({
     const cx = (p1.x + p2.x) / 2;
     pathD += ` Q ${p1.x} ${p1.y}, ${cx} ${(p1.y + p2.y) / 2} T ${p2.x} ${p2.y}`;
   }
-  const areaD = `${pathD} L 250 85 L 10 85 Z`;
+  const areaD = `${pathD} L ${points[points.length - 1].x} ${svgHeight - paddingY + 5} L ${points[0].x} ${svgHeight - paddingY + 5} Z`;
   const lastPointVal = trajectory[trajectory.length - 1] || 50;
   const strokeColor = lastPointVal >= 60 ? "#10B981" : (lastPointVal <= 40 ? "#EF4444" : "#8B5CF6");
 
@@ -137,14 +150,23 @@ export default function VibeAnalysisDrawer({
 
   return (
     <>
-      {/* ── Persistent Right Panel / Drawer ── */}
+      {/* Mobile Backdrop Overlay (< 1024px) */}
+      {vibeAnalysisOpen && (
+        <div
+          className="fixed inset-0 bg-black/40 backdrop-blur-md z-30 lg:hidden transition-opacity duration-300"
+          onClick={() => setVibeAnalysisOpen(false)}
+        />
+      )}
+
+      {/* ── Persistent Right Panel / Drawer (z-40) ── */}
       <aside
-        className={`fixed inset-y-0 right-0 z-40 lg:relative lg:z-auto w-[330px] flex-shrink-0 flex flex-col
+        className={`fixed inset-y-0 right-0 z-40 lg:relative lg:z-auto w-full sm:w-[330px] max-w-[330px] flex-shrink-0 flex flex-col
           bg-[#F7F8FC] dark:bg-[#0e0a1b] border-l border-[#E7E7EF] dark:border-white/5
           text-[#18181B] dark:text-gray-200 ${
             vibeAnalysisOpen ? "translate-x-0 lg:w-[330px]" : "translate-x-full lg:w-0 lg:translate-x-0"
-          } overflow-hidden font-sans shadow-sm`}
+          } overflow-hidden font-sans shadow-xl lg:shadow-none transition-all duration-300`}
       >
+
         {/* Header */}
         <div className="p-4 flex items-center justify-between bg-white dark:bg-transparent border-b border-[#E7E7EF] dark:border-white/5">
           <div className="flex items-center gap-2">
@@ -161,7 +183,7 @@ export default function VibeAnalysisDrawer({
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin scrollbar-thumb-white/10">
           
-          {/* CARD 1: Current Emotion (100% Latest Message Driven) */}
+          {/* CARD 1: Current Emotion (Real-Time Sync) */}
           <div className="p-5 rounded-2xl bg-white dark:bg-[#140e26] border border-[#E7E7EF] dark:border-white/5 shadow-xs flex flex-col items-center text-center relative space-y-2">
             <div className="flex items-center justify-between w-full">
               <span className="text-[11px] font-bold text-[#71717A] dark:text-gray-400 uppercase tracking-wider">Current Emotion</span>
@@ -281,7 +303,7 @@ export default function VibeAnalysisDrawer({
             </div>
           </div>
 
-          {/* CARD 5: Emotion Breakdown (24-Emotion Taxonomy) */}
+          {/* CARD 5: Emotion Breakdown */}
           <div className="p-4 rounded-2xl bg-white dark:bg-[#140e26] border border-[#E7E7EF] dark:border-white/5 shadow-xs space-y-3">
             <p className="text-[11px] font-semibold text-[#71717A] dark:text-gray-400">Emotion Breakdown</p>
 
@@ -309,59 +331,59 @@ export default function VibeAnalysisDrawer({
             </div>
           </div>
 
-          {/* CARD 6: Valence Curve Graph */}
-          <div className="p-4 rounded-2xl bg-white dark:bg-[#140e26] border border-[#E7E7EF] dark:border-white/5 shadow-xs space-y-2">
+          {/* CARD 6: 2D Valence–Arousal Quadrant Grid Map */}
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#140e26] border border-[#E7E7EF] dark:border-white/5 shadow-xs space-y-2.5 relative">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
-                <TrendingUp className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                <p className="text-[11px] font-semibold text-[#71717A] dark:text-gray-400">Valence Curve</p>
+                <Compass className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+                <p className="text-[11px] font-semibold text-[#71717A] dark:text-gray-400">Emotional Quadrant Map</p>
               </div>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/20">
-                {currentEmotion}
+                {currentMoodState.currentEmotion || "Neutral"}
               </span>
             </div>
 
-            <div className="relative pt-1">
-              <svg viewBox="0 0 260 90" className="w-full h-24 overflow-visible">
-                <defs>
-                  <linearGradient id="valenceGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={strokeColor} stopOpacity="0.30" />
-                    <stop offset="100%" stopColor={strokeColor} stopOpacity="0.0" />
-                  </linearGradient>
-                </defs>
+            <div className="relative w-full h-44 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-50/50 dark:bg-black/30 overflow-hidden p-2">
+              {/* Crosshair Axes */}
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div className="w-full h-px border-t border-dashed border-gray-300 dark:border-white/15" />
+                <div className="h-full w-px border-l border-dashed border-gray-300 dark:border-white/15 absolute" />
+              </div>
 
-                <line x1="10" y1="20" x2="250" y2="20" stroke="currentColor" strokeDasharray="3 3" className="text-gray-200 dark:text-white/10" />
-                <line x1="10" y1="48" x2="250" y2="48" stroke="currentColor" strokeDasharray="3 3" className="text-gray-200 dark:text-white/10" />
-                <line x1="10" y1="75" x2="250" y2="75" stroke="currentColor" strokeDasharray="3 3" className="text-gray-200 dark:text-white/10" />
+              {/* Quadrant Corner Labels */}
+              <div className="absolute top-2 left-2 text-[9px] font-extrabold text-rose-500/80 uppercase tracking-wider">
+                Stressed
+              </div>
+              <div className="absolute top-2 right-2 text-[9px] font-extrabold text-amber-500/80 uppercase tracking-wider text-right">
+                Excited
+              </div>
+              <div className="absolute bottom-2 left-2 text-[9px] font-extrabold text-indigo-500/80 uppercase tracking-wider">
+                Anxious / Sad
+              </div>
+              <div className="absolute bottom-2 right-2 text-[9px] font-extrabold text-emerald-500/80 uppercase tracking-wider text-right">
+                Calm
+              </div>
 
-                <path d={areaD} fill="url(#valenceGradient)" className="transition-all duration-500" />
-                <path d={pathD} fill="none" stroke={strokeColor} strokeWidth="2.5" strokeLinecap="round" className="transition-all duration-500" />
-
-                {points.map((p, i) => (
-                  <circle
-                    key={i}
-                    cx={p.x}
-                    cy={p.y}
-                    r={i === points.length - 1 ? "4.5" : "2.5"}
-                    fill={strokeColor}
-                    stroke="#FFFFFF"
-                    strokeWidth={i === points.length - 1 ? "2" : "1"}
-                    className="transition-all duration-500"
-                  />
-                ))}
-              </svg>
-
-              <div className="flex justify-between text-[9px] text-[#71717A] dark:text-gray-500 font-medium px-1 mt-1">
-                <span>Msg 1</span>
-                <span>Msg 2</span>
-                <span>Msg 3</span>
-                <span>Msg 4</span>
-                <span>Msg 5</span>
-                <span>Msg 6</span>
-                <span className="font-bold text-purple-600 dark:text-purple-400">Latest</span>
+              {/* Pulsing Marker Dot */}
+              <div
+                className="absolute w-4 h-4 -ml-2 -mt-2 rounded-full transition-all duration-700 ease-out z-10 flex items-center justify-center pointer-events-none"
+                style={{
+                  left: `${currentMoodState.valenceScore ?? 50}%`,
+                  top: `${100 - (currentMoodState.arousalScore ?? 50)}%`
+                }}
+              >
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-purple-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-gradient-to-r from-violet-600 to-pink-500 shadow-md border-2 border-white" />
               </div>
             </div>
+
+            <div className="flex justify-between text-[9px] text-[#71717A] dark:text-gray-500 font-semibold px-1 pt-0.5">
+              <span>← Unpleasant</span>
+              <span>Valence–Arousal 2D Grid</span>
+              <span>Pleasant →</span>
+            </div>
           </div>
+
 
           {/* CARD 7: AI Insight */}
           <div className="p-4 rounded-2xl bg-white dark:bg-[#140e26] border border-[#E7E7EF] dark:border-white/5 shadow-xs flex gap-3 items-start">
@@ -378,14 +400,7 @@ export default function VibeAnalysisDrawer({
 
         </div>
       </aside>
-
-      {/* Mobile Backdrop */}
-      {vibeAnalysisOpen && (
-        <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-xs z-30 lg:hidden"
-          onClick={() => setVibeAnalysisOpen(false)}
-        />
-      )}
     </>
   );
 }
+
