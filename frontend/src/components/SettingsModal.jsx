@@ -233,11 +233,12 @@ export default function SettingsModal({
                           onChange={(e) => setSelectedModel(e.target.value)}
                           className="text-xs font-semibold bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-xl px-3 py-1.5 text-[#18181B] dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-violet-500 max-w-[200px] truncate"
                         >
-                          <option value="openai/gpt-oss-120b">GPT OSS 120B (Default - High Intelligence)</option>
-                          <option value="openai/gpt-oss-20b">GPT OSS 20B (Fast & Lightweight)</option>
-                          <option value="qwen/qwen3.6-27b">Qwen 3.6 27B (Balanced Reasoning)</option>
-                          <option value="groq/compound">Groq Compound (Compound Engine)</option>
+                          <option value="openai/gpt-oss-120b">GPT-OSS 120B (Flagship)</option>
+                          <option value="openai/gpt-oss-20b">GPT-OSS 20B (Fast & Instant)</option>
+                          <option value="qwen/qwen3.6-27b">Qwen 3.6 27B (Balanced)</option>
+                          <option value="groq/compound">Groq Compound (Tool System)</option>
                         </select>
+
 
 
 

@@ -25,6 +25,8 @@ const freshConversation = () => ({
     currentEmotion: "Neutral",
     baselineMood: "Neutral",
     currentMood: "Neutral",
+    valenceScore: 50,
+    arousalScore: 50,
     confidences: {
       Happy: 0, Neutral: 100, Sad: 0, Angry: 0, Anxious: 0,
       Stressed: 0, Excited: 0, Motivated: 0, Tired: 0, Calm: 0
@@ -32,6 +34,7 @@ const freshConversation = () => ({
     explanation: "Your conversation baseline is steady and neutral."
   }
 });
+
 
 // Determine backend API URL: always use localhost in development mode
 const API_BASE_URL = import.meta.env.DEV
@@ -323,24 +326,69 @@ function App() {
 
           try {
             const event = JSON.parse(raw);
-            if (event.error) {
-              finalReply += event.delta || "";
-            } else if (event.done) {
-              if (event.reply) finalReply = event.reply;
-              if (event.mood) currentMood = event.mood;
-            } else {
-              if (event.mood) currentMood = event.mood;
-              if (event.delta) finalReply += event.delta;
+
+            // 1. LLM-Driven Analytics Event Handler with EMA Smoothing
+            if (event.analytics) {
+              const a = event.analytics;
+
+              // EMA Momentum Smoothing (prevents instant snapping)
+              const alpha = sensitivity === "Low" ? 0.35 : (sensitivity === "High" ? 0.85 : 0.55);
+              const prevV = currentMoodState?.valenceScore ?? 50;
+              const prevA = currentMoodState?.arousalScore ?? 50;
+
+              const targetV = a.valenceScore ?? 50;
+              const targetA = a.arousalScore ?? 50;
+
+              const smoothedV = Math.round((1 - alpha) * prevV + alpha * targetV);
+              const smoothedA = Math.round((1 - alpha) * prevA + alpha * targetA);
+
+              const updatedMoodState = {
+                currentEmotion: a.currentEmotion || "Neutral",
+                currentEmotionConfidence: a.confidence || 80,
+                valenceScore: smoothedV,
+                arousalScore: smoothedA,
+                language: a.language || "English",
+                intent: a.intent || "Statement",
+                toxicity: a.toxicity || "Low",
+                profanityDetected: !!a.profanityDetected,
+                explanation: a.reason || "Context parsed directly by LLM engine.",
+                confidences: {
+                  [a.currentEmotion || "Neutral"]: a.confidence || 80,
+                  Neutral: a.currentEmotion === "Neutral" ? 80 : 20
+                }
+              };
+
+              updateConversation(activeId, (c) => ({
+                ...c,
+                moodState: updatedMoodState
+              }));
+              currentMood = a.currentEmotion || "Neutral";
+            }
+
+            // 2. Stream Response Text Event Handler
+            if (event.delta) {
+              let textChunk = event.delta;
+              if (!finalReply) {
+                textChunk = textChunk.replace(/^\s*REPLY:\s*/i, "");
+              }
+              finalReply += textChunk;
+              
               updateConversation(activeId, (c) => ({
                 messages: c.messages.map((m) =>
                   m.id === streamingMsgId
-                    ? { ...m, text: finalReply, mood: currentMood, streaming: true }
+                    ? { ...m, text: finalReply.replace(/^\s*REPLY:\s*/i, ""), mood: currentMood, streaming: true }
                     : m
                 ),
               }));
+            } else if (event.done) {
+              if (event.reply) finalReply = event.reply.replace(/^\s*REPLY:\s*/i, "");
             }
-          } catch {}
+
+          } catch (e) {
+            // JSON fragment parse catch
+          }
         }
+
       }
 
       const botMsg = {
@@ -352,15 +400,27 @@ function App() {
       };
 
       updateConversation(activeId, (c) => {
-        const nextMoodState = moodDetectionEnabled
-          ? analyzeMoodAndIntensity(userInput, currentMood, c.moodState, c.messages)
-          : c.moodState;
+        // Calculate dynamic baseline & trend from message history
+        const recentEmotions = (c.messages || [])
+          .filter((m) => m.sender === "user" && m.mood)
+          .slice(-5)
+          .map((m) => m.mood);
+
+        const latestEmotion = c.moodState?.currentEmotion || "Neutral";
+        const trendText = recentEmotions.length > 1
+          ? `${latestEmotion} (${recentEmotions[recentEmotions.length - 2]} → ${latestEmotion})`
+          : `Mostly ${latestEmotion}`;
 
         return {
           messages: c.messages.map((m) => (m.id === streamingMsgId ? botMsg : m)),
-          moodState: nextMoodState
+          moodState: {
+            ...c.moodState,
+            conversationTrend: trendText,
+            baselineMood: recentEmotions[0] || latestEmotion
+          }
         };
       });
+
     } catch (error) {
       if (error.name === "AbortError") return;
       updateConversation(activeId, (c) => ({
@@ -405,7 +465,8 @@ function App() {
   );
 
   return (
-    <div className="h-dvh min-h-dvh flex font-sans overflow-hidden bg-[#F7F8FC] dark:bg-[#0c0914] text-[#18181B] dark:text-gray-100 transition-colors duration-300">
+    <div className="h-[100dvh] flex font-sans overflow-hidden bg-[#F3F2F8] dark:bg-[#0c0914] text-[#1F1D2B] dark:text-gray-100 transition-colors duration-300">
+
       <Sidebar
         sidebarOpen={sidebarOpen}
         setSidebarOpen={handleSetSidebarOpen}

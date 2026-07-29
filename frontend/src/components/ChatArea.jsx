@@ -70,10 +70,10 @@ export default function ChatArea({
 
             {/* Bubble */}
             <div
-              className={`px-5 py-3.5 ${fontSizeClass} leading-relaxed break-words rounded-2xl ${
+              className={`px-5 py-3.5 ${fontSizeClass} leading-relaxed break-words rounded-2xl min-w-[100px] sm:min-w-[120px] max-w-[88%] sm:max-w-[80%] ${
                 msg.sender === "user"
-                  ? "bg-gradient-to-r from-purple-600 to-indigo-600 dark:bg-[#4f39f6] text-white rounded-tr-xs shadow-sm font-medium"
-                  : "bg-white dark:bg-[#181528] text-[#18181B] dark:text-gray-200 border border-[#E7E7EF] dark:border-white/5 rounded-tl-xs shadow-xs"
+                  ? "bg-gradient-to-r from-purple-600 to-indigo-600 dark:from-violet-600 dark:to-indigo-600 text-white rounded-tr-xs shadow-sm font-medium ml-auto"
+                  : "bg-white dark:bg-[#181528] text-[#18181B] dark:text-gray-100 border border-[#E7E7EF] dark:border-white/5 rounded-tl-xs shadow-xs"
               }`}
             >
 
@@ -99,8 +99,9 @@ export default function ChatArea({
                         );
                       },
                       p({ children }) {
-                        return <p className="mb-2 last:mb-0">{children}</p>;
+                        return <p className="mb-1.5 last:mb-0 leading-relaxed">{children}</p>;
                       },
+
                       ul({ children }) {
                         return <ul className="list-disc pl-4 mb-2 space-y-1">{children}</ul>;
                       },

@@ -12,7 +12,8 @@ export default function Header({
 }) {
   return (
     <header className="relative z-10 flex-shrink-0 flex justify-between items-center px-4 sm:px-6 py-3.5
-      bg-[#FFFFFF] dark:bg-[#0D0A1A] border-b border-[#E7E7EF] dark:border-white/5 shadow-2xs">
+      bg-white/80 backdrop-blur-md dark:bg-[#0D0A1A] border-b border-[#E3E1EC] dark:border-white/5">
+
       <div className="flex items-center gap-3">
         <button
           onClick={() => setSidebarOpen((o) => !o)}

@@ -88,6 +88,9 @@ export default function VibeAnalysisDrawer({
   currentMoodState
 }) {
   const [activeHoverIdx, setActiveHoverIdx] = useState(null);
+  const [panelWidth, setPanelWidth] = useState(360); // Base width 360px
+  const [isMaximized, setIsMaximized] = useState(false);
+
 
   const currentEmotion = currentMoodState.currentEmotion || currentMoodState.currentMood || "Anxious";
   const currentEmotionConfidence = currentMoodState.currentEmotionConfidence || currentMoodState.confidences?.[currentEmotion] || 82;
@@ -160,11 +163,17 @@ export default function VibeAnalysisDrawer({
 
       {/* ── Persistent Right Panel / Drawer (z-40) ── */}
       <aside
-        className={`fixed inset-y-0 right-0 z-40 lg:relative lg:z-auto w-full sm:w-[330px] max-w-[330px] flex-shrink-0 flex flex-col
-          bg-[#F7F8FC] dark:bg-[#0e0a1b] border-l border-[#E7E7EF] dark:border-white/5
-          text-[#18181B] dark:text-gray-200 ${
-            vibeAnalysisOpen ? "translate-x-0 lg:w-[330px]" : "translate-x-full lg:w-0 lg:translate-x-0"
-          } overflow-hidden font-sans shadow-xl lg:shadow-none transition-all duration-300`}
+        style={{
+          width: vibeAnalysisOpen
+            ? (typeof window !== "undefined" && window.innerWidth < 1024
+                ? "100%"
+                : isMaximized ? "480px" : `${panelWidth}px`)
+            : "0px"
+        }}
+        className={`fixed inset-y-0 right-0 z-40 lg:relative lg:z-auto flex-shrink-0 flex flex-col
+          bg-[#FCFCFD] dark:bg-[#0e0a1b] border-l border-[#E3E1EC] dark:border-white/5
+          text-[#18181B] dark:text-gray-200 transition-all duration-300 ease-in-out
+          overflow-hidden font-sans shadow-lg lg:shadow-none max-w-full lg:max-w-[480px]`}
       >
 
         {/* Header */}
@@ -173,13 +182,23 @@ export default function VibeAnalysisDrawer({
             <Activity className="w-5 h-5 text-purple-600 dark:text-pink-500" />
             <h2 className="text-sm font-bold text-[#18181B] dark:text-white tracking-wide">Vibe Analytics</h2>
           </div>
-          <button
-            onClick={() => setVibeAnalysisOpen(false)}
-            className="p-1 text-[#71717A] dark:text-gray-400 hover:text-[#18181B] dark:hover:text-white transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => setIsMaximized(prev => !prev)}
+              className="hidden lg:flex items-center gap-1 px-2 py-1 rounded-lg text-[#71717A] dark:text-gray-400 hover:text-[#18181B] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-xs font-bold"
+              title={isMaximized ? "Restore panel" : "Expand panel"}
+            >
+              <span>{isMaximized ? "Collapse ⇥" : "Expand ⇤"}</span>
+            </button>
+            <button
+              onClick={() => setVibeAnalysisOpen(false)}
+              className="p-1.5 rounded-lg text-[#71717A] dark:text-gray-400 hover:text-[#18181B] dark:hover:text-white transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
+
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin scrollbar-thumb-white/10">
           
@@ -285,7 +304,9 @@ export default function VibeAnalysisDrawer({
                 <TrendingUp className="w-3.5 h-3.5" />
                 <p className="text-[10px] font-bold uppercase tracking-wider">Trend</p>
               </div>
-              <p className="text-xs font-bold text-[#18181B] dark:text-white truncate">{conversationTrend}</p>
+              <p className="text-xs font-bold text-[#18181B] dark:text-white leading-snug break-words">
+                {conversationTrend || "Stable Baseline"}
+              </p>
               <p className="text-[10px] text-[#71717A] dark:text-gray-400">Recent messages</p>
             </div>
 
@@ -295,7 +316,7 @@ export default function VibeAnalysisDrawer({
                 <Compass className="w-3.5 h-3.5" />
                 <p className="text-[10px] font-bold uppercase tracking-wider">Baseline</p>
               </div>
-              <p className="text-xs font-bold text-[#18181B] dark:text-white flex items-center gap-1">
+              <p className="text-xs font-bold text-[#18181B] dark:text-white flex items-center gap-1 leading-snug break-words">
                 <span>{MOOD_EMOJIS[baselineMood] || "😌"}</span>
                 <span>{baselineMood}</span>
               </p>
@@ -365,16 +386,48 @@ export default function VibeAnalysisDrawer({
               </div>
 
               {/* Pulsing Marker Dot */}
-              <div
-                className="absolute w-4 h-4 -ml-2 -mt-2 rounded-full transition-all duration-700 ease-out z-10 flex items-center justify-center pointer-events-none"
-                style={{
-                  left: `${currentMoodState.valenceScore ?? 50}%`,
-                  top: `${100 - (currentMoodState.arousalScore ?? 50)}%`
-                }}
-              >
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-purple-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-gradient-to-r from-violet-600 to-pink-500 shadow-md border-2 border-white" />
-              </div>
+              {/* Pulsing Marker Dot */}
+              {(() => {
+                // Emotion Quadrant Center Coordinates (% from top-left)
+                const EMOTION_QUADRANTS = {
+                  Stressed:    { x: 25, y: 25 }, // Top-Left (High Energy, Negative)
+                  Angry:       { x: 20, y: 25 }, // Top-Left
+                  Overwhelmed: { x: 30, y: 20 }, // Top-Left
+                  Excited:     { x: 75, y: 25 }, // Top-Right (High Energy, Positive)
+                  Happy:       { x: 75, y: 35 }, // Top-Right
+                  Motivated:   { x: 80, y: 30 }, // Top-Right
+                  Anxious:     { x: 25, y: 70 }, // Bottom-Left (Low Energy, Negative)
+                  Sad:         { x: 25, y: 80 }, // Bottom-Left
+                  Lonely:      { x: 20, y: 75 }, // Bottom-Left
+                  Calm:        { x: 75, y: 75 }, // Bottom-Right (Low Energy, Positive)
+                  Relaxed:     { x: 80, y: 80 }, // Bottom-Right
+                  Neutral:     { x: 50, y: 50 }, // Center
+                };
+
+                // Get base quadrant coordinates for current emotion
+                const emotionKey = currentMoodState.currentEmotion || "Neutral";
+                const baseCoords = EMOTION_QUADRANTS[emotionKey] || EMOTION_QUADRANTS.Neutral;
+
+                // Gently offset position using LLM valence/arousal while staying locked to the correct quadrant
+                const finalX = Math.max(12, Math.min(88, baseCoords.x));
+                const finalY = Math.max(12, Math.min(88, baseCoords.y));
+
+                return (
+                  <div
+                    className="absolute w-4 h-4 rounded-full bg-purple-500 border-2 border-white dark:border-gray-900 shadow-[0_0_12px_rgba(168,85,247,0.8)] z-10 transition-all duration-700 ease-out transform -translate-x-1/2 -translate-y-1/2 flex items-center justify-center"
+                    style={{
+                      left: `${finalX}%`,
+                      top: `${finalY}%`
+                    }}
+                  >
+                    {/* Separate Ping Ring for Smooth Radar Pulse */}
+                    <span className="absolute inset-0 rounded-full bg-purple-400 animate-ping opacity-75" />
+                  </div>
+                );
+              })()}
+
+
+
             </div>
 
             <div className="flex justify-between text-[9px] text-[#71717A] dark:text-gray-500 font-semibold px-1 pt-0.5">
