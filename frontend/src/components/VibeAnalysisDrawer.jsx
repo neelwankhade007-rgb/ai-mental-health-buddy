@@ -60,8 +60,7 @@ export default function VibeAnalysisDrawer({
   setVibeAnalysisOpen,
   currentMoodState
 }) {
-  const [activeHoverIdx, setActiveHoverIdx] = useState(null);
-  const [panelWidth, setPanelWidth] = useState(360); // Base width 360px
+  const panelWidth = 360; // Base width 360px
   const [isMaximized, setIsMaximized] = useState(false);
 
 
@@ -80,7 +79,7 @@ export default function VibeAnalysisDrawer({
     Anxious: 82, Stressed: 48, Neutral: 15, Sad: 8, Happy: 2, Angry: 0
   };
 
-  const trajectory = currentMoodState.trajectory || [50, 45, 60, 55, 70, 65, 80];
+
 
   // SVG Gauge calculation
   const size = 110;
@@ -89,34 +88,7 @@ export default function VibeAnalysisDrawer({
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (currentEmotionConfidence / 100) * circumference;
 
-  // SVG Spline calculations for Valence Area Chart
-  const svgWidth = 260;
-  const svgHeight = 90;
-  const paddingX = 15;
-  const paddingY = 15;
-  const chartW = svgWidth - paddingX * 2;
-  const chartH = svgHeight - paddingY * 2;
 
-  const points = trajectory.map((val, idx) => {
-    const divisor = Math.max(1, trajectory.length - 1);
-    return {
-      x: paddingX + (idx / divisor) * chartW,
-      y: svgHeight - paddingY - (val / 100) * chartH,
-      val: Math.round(val),
-      label: idx === trajectory.length - 1 ? "Latest" : `Msg ${idx + 1}`
-    };
-  });
-
-  let pathD = `M ${points[0].x} ${points[0].y}`;
-  for (let i = 0; i < points.length - 1; i++) {
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const cx = (p1.x + p2.x) / 2;
-    pathD += ` Q ${p1.x} ${p1.y}, ${cx} ${(p1.y + p2.y) / 2} T ${p2.x} ${p2.y}`;
-  }
-  const areaD = `${pathD} L ${points[points.length - 1].x} ${svgHeight - paddingY + 5} L ${points[0].x} ${svgHeight - paddingY + 5} Z`;
-  const lastPointVal = trajectory[trajectory.length - 1] || 50;
-  const strokeColor = lastPointVal >= 60 ? "#10B981" : (lastPointVal <= 40 ? "#EF4444" : "#8B5CF6");
 
   const getLangFlag = (lang) => {
     if (lang === "Hinglish") return "🇮🇳 Hinglish";

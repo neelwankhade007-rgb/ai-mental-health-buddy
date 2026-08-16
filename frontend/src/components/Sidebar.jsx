@@ -12,7 +12,9 @@ export default function Sidebar({
   setInput,
   moodDetectionEnabled,
   setMoodDetectionEnabled,
-  setSettingsOpen
+  setSettingsOpen,
+  user,
+  onOpenProfileModal,
 }) {
   const formatDateGroup = (ts) => {
     const d = new Date(ts);
@@ -177,20 +179,36 @@ export default function Sidebar({
           </div>
 
           {/* User Profile Card */}
-          <div className="pt-2 border-t border-[#E7E7EF] dark:border-white/5 flex items-center justify-between px-2 py-1">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-violet-600 to-indigo-600 flex items-center justify-center font-bold text-white text-xs shadow-sm">
-                VS
+          {(() => {
+            const userName = user?.name || "Vibe Seeker";
+            const parts = userName.trim().split(/\s+/);
+            const initials = parts.length >= 2
+              ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+              : userName.slice(0, 2).toUpperCase();
+
+            return (
+              <div
+                onClick={() => onOpenProfileModal && onOpenProfileModal()}
+                className="pt-2 border-t border-[#E7E7EF] dark:border-white/5 flex items-center justify-between px-2 py-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer group"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-violet-600 to-indigo-600 flex items-center justify-center font-bold text-white text-xs shadow-sm flex-shrink-0">
+                    {initials}
+                  </div>
+                  <div className="leading-tight min-w-0">
+                    <p className="text-xs font-semibold text-[#18181B] dark:text-white truncate">{userName}</p>
+                    <p className="text-[10px] text-[#71717A] dark:text-gray-400 group-hover:text-violet-600 dark:group-hover:text-pink-400 transition-colors">View Profile</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="p-1 text-[#71717A] dark:text-gray-400 group-hover:text-[#18181B] dark:group-hover:text-white transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
-              <div className="leading-tight">
-                <p className="text-xs font-semibold text-[#18181B] dark:text-white">Vibe Seeker</p>
-                <p className="text-[10px] text-[#71717A] dark:text-gray-400">View Profile</p>
-              </div>
-            </div>
-            <button className="p-1 text-[#71717A] dark:text-gray-400 hover:text-[#18181B] dark:hover:text-white transition-colors">
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
+            );
+          })()}
         </div>
       </aside>
     </>

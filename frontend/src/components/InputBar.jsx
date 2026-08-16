@@ -94,7 +94,7 @@ export default function InputBar({
           clearSilenceTimer();
           silenceTimerRef.current = setTimeout(() => {
             if (recognitionRef.current) {
-              try { recognitionRef.current.stop(); } catch {}
+              try { recognitionRef.current.stop(); } catch { /* ignore stop error */ }
             }
             setIsListening(false);
             sendMessage(fullTextToSend);
@@ -127,7 +127,7 @@ export default function InputBar({
 
     if (isListening) {
       clearSilenceTimer();
-      try { recognitionRef.current.stop(); } catch {}
+      try { recognitionRef.current.stop(); } catch { /* ignore stop error */ }
       setIsListening(false);
     } else {
       try {

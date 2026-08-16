@@ -1,13 +1,44 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
+import mongoose from "mongoose";
+import dns from "dns";
 import OpenAI from "openai";
+import authRouter from "./routes/auth.js";
+
+// Fix Node.js Windows SRV DNS resolution issues for MongoDB Atlas
+try {
+  dns.setServers(["8.8.8.8", "1.1.1.1"]);
+} catch (e) {
+  console.warn("DNS custom servers fallback warning:", e.message);
+}
 
 dotenv.config();
 
 const app = express();
 app.use(cors({ origin: "*" }));
 app.use(express.json());
+
+// Connect MongoDB Atlas
+const mongoURI = process.env.MONGODB_URI;
+if (mongoURI) {
+  mongoose
+    .connect(mongoURI)
+    .then(() => console.log("Connected to MongoDB Atlas 🍃"))
+    .catch((err) => console.error("❌ MongoDB Atlas Connection Error:", err.message));
+} else {
+  console.warn("⚠️ MONGODB_URI not found in environment variables.");
+}
+
+// Routes
+app.use("/api/auth", authRouter);
+
+app.get("/api/health", (req, res) => {
+  res.json({
+    status: "ok",
+    dbConnected: mongoose.connection.readyState === 1,
+  });
+});
 
 const openai = new OpenAI({
   baseURL: "https://api.groq.com/openai/v1",

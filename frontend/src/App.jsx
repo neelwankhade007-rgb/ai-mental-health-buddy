@@ -1,10 +1,12 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import Sidebar from "./components/Sidebar";
 import Header from "./components/Header";
 import ChatArea from "./components/ChatArea";
 import InputBar from "./components/InputBar";
 import VibeAnalysisDrawer from "./components/VibeAnalysisDrawer";
 import SettingsModal from "./components/SettingsModal";
+import AuthModal from "./components/AuthModal";
+import UserProfileModal from "./components/UserProfileModal";
 import { analyzeMoodAndIntensity } from "./components/MoodEngine";
 
 const generateId = () =>
@@ -42,6 +44,57 @@ const API_BASE_URL = import.meta.env.DEV
   : (import.meta.env.VITE_API_URL || "http://localhost:5000");
 
 function App() {
+  // ── Auth & Profile State ───────────────────────────────────────────────────
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [isLimitReached, setIsLimitReached] = useState(false);
+  const [guestSentCount, setGuestSentCount] = useState(() => {
+    try {
+      const saved = localStorage.getItem("guestSentCount");
+      return saved ? parseInt(saved, 10) : 0;
+    } catch { return 0; }
+  });
+
+  const [user, setUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem("user");
+      return saved ? JSON.parse(saved) : null;
+    } catch { return null; }
+  });
+  const [authToken, setAuthToken] = useState(() => {
+    try {
+      return localStorage.getItem("authToken") || null;
+    } catch { return null; }
+  });
+
+  useEffect(() => {
+    localStorage.setItem("guestSentCount", guestSentCount.toString());
+  }, [guestSentCount]);
+
+  const handleAuthSuccess = (userData, token) => {
+    setUser(userData);
+    setAuthToken(token);
+    setIsLimitReached(false);
+    localStorage.setItem("user", JSON.stringify(userData));
+    localStorage.setItem("authToken", token);
+  };
+
+  const handleUpdateUser = (updatedUserData) => {
+    setUser((prev) => {
+      const merged = { ...prev, ...updatedUserData };
+      localStorage.setItem("user", JSON.stringify(merged));
+      return merged;
+    });
+  };
+
+  const handleLogout = () => {
+    setUser(null);
+    setAuthToken(null);
+    setIsLimitReached(false);
+    localStorage.removeItem("user");
+    localStorage.removeItem("authToken");
+  };
+
   // ── Dark mode ──────────────────────────────────────────────────────────────
   const [isDarkMode, setIsDarkMode] = useState(() => {
     try {
@@ -176,7 +229,7 @@ function App() {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
-    } catch {}
+    } catch { /* ignore invalid saved state */ }
     return [freshConversation()];
   });
 
@@ -199,7 +252,7 @@ function App() {
   }, [activeId]);
 
   const activeConversation = conversations.find((c) => c.id === activeId);
-  const messages = activeConversation?.messages ?? [];
+  const messages = useMemo(() => activeConversation?.messages ?? [], [activeConversation?.messages]);
   const currentMoodState = activeConversation?.moodState ?? {
     currentMood: "Neutral",
     confidences: {
@@ -254,6 +307,17 @@ function App() {
     const userInput = (typeof overrideInput === 'string' ? overrideInput : input).trim();
     if (!userInput || loading || !activeId) return;
 
+    // Guest Preview Limit Check: Max 2 messages for unauthenticated users
+    if (!user && guestSentCount >= 2) {
+      setIsLimitReached(true);
+      setAuthModalOpen(true);
+      return;
+    }
+
+    if (!user) {
+      setGuestSentCount((c) => c + 1);
+    }
+
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
@@ -294,9 +358,14 @@ function App() {
         systemContext = `AI Persona Style="${aiTone}". Note: If the user sets a boundary about cussing/gali (e.g., "gali mat de", "don't cuss"), strictly do not use any bad words.`;
       }
 
+      const headers = { "Content-Type": "application/json" };
+      if (authToken) {
+        headers["Authorization"] = `Bearer ${authToken}`;
+      }
+
       const res = await fetch(`${API_BASE_URL}/chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ message: userInput, systemContext, history, model: selectedModel }),
         signal: abortControllerRef.current.signal
       });
@@ -384,7 +453,7 @@ function App() {
               if (event.reply) finalReply = event.reply.replace(/^\s*REPLY:\s*/i, "");
             }
 
-          } catch (e) {
+          } catch {
             // JSON fragment parse catch
           }
         }
@@ -432,6 +501,13 @@ function App() {
       }));
     } finally {
       setLoading(false);
+      // Auto-popup AuthModal when guest completes 2 messages
+      if (!user && guestSentCount >= 2) {
+        setTimeout(() => {
+          setIsLimitReached(true);
+          setAuthModalOpen(true);
+        }, 800);
+      }
     }
   };
 
@@ -479,6 +555,8 @@ function App() {
         moodDetectionEnabled={moodDetectionEnabled}
         setMoodDetectionEnabled={setMoodDetectionEnabled}
         setSettingsOpen={setSettingsOpen}
+        user={user}
+        onOpenProfileModal={() => setProfileModalOpen(true)}
       />
 
       <div className="flex-1 flex flex-col min-w-0 relative bg-[#F7F8FC] dark:bg-[#0c0914] transition-colors duration-300 overflow-hidden">
@@ -497,6 +575,9 @@ function App() {
           setVibeAnalysisOpen={handleSetVibeAnalysisOpen}
           isDarkMode={isDarkMode}
           setIsDarkMode={setIsDarkMode}
+          user={user}
+          onOpenAuthModal={() => setAuthModalOpen(true)}
+          onLogout={handleLogout}
         />
 
         <ChatArea
@@ -544,6 +625,21 @@ function App() {
         language={language}
         setLanguage={setLanguage}
         clearAllData={clearAllData}
+      />
+
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthSuccess={handleAuthSuccess}
+        isLimitReached={isLimitReached}
+      />
+
+      <UserProfileModal
+        isOpen={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+        user={user}
+        authToken={authToken}
+        onUpdateUser={handleUpdateUser}
       />
 
     </div>

@@ -87,7 +87,7 @@ export default function ChatArea({
                 <>
                   <ReactMarkdown
                     components={{
-                      code({ inline, className, children, ...props }) {
+                      code({ inline, children, ...props }) {
                         return inline ? (
                           <code className="bg-black/10 dark:bg-black/30 px-1.5 py-0.5 rounded text-xs font-mono text-purple-700 dark:text-pink-300" {...props}>
                             {children}

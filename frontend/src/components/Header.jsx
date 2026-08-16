@@ -1,5 +1,5 @@
 import React from "react";
-import { Menu, Sparkles, Activity, Sun, Moon } from "lucide-react";
+import { Menu, Sparkles, Activity, Sun, Moon, LogIn, LogOut, User as UserIcon } from "lucide-react";
 
 export default function Header({
   sidebarOpen,
@@ -8,7 +8,10 @@ export default function Header({
   setMoodDetectionEnabled,
   setVibeAnalysisOpen,
   isDarkMode,
-  setIsDarkMode
+  setIsDarkMode,
+  user,
+  onOpenAuthModal,
+  onLogout,
 }) {
   return (
     <header className="relative z-10 flex-shrink-0 flex justify-between items-center px-4 sm:px-6 py-3.5
@@ -68,6 +71,31 @@ export default function Header({
         >
           {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-violet-600" />}
         </button>
+
+        {/* User Auth Control */}
+        {user ? (
+          <div className="flex items-center gap-1.5 pl-1.5 border-l border-gray-200 dark:border-white/10">
+            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-violet-100/70 dark:bg-violet-950/60 border border-violet-200 dark:border-violet-500/30 text-xs font-semibold text-violet-800 dark:text-violet-200">
+              <UserIcon className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
+              <span className="max-w-[100px] truncate">{user.name || user.email}</span>
+            </div>
+            <button
+              onClick={onLogout}
+              className="p-1.5 rounded-full hover:bg-red-50 dark:hover:bg-red-950/50 text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+              title="Sign Out"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={onOpenAuthModal}
+            className="px-3.5 py-1.5 rounded-full bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5"
+          >
+            <LogIn className="w-3.5 h-3.5" />
+            <span>Sign In</span>
+          </button>
+        )}
       </div>
     </header>
   );
