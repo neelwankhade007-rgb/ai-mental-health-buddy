@@ -110,7 +110,14 @@ router.get("/me", protect, async (req, res) => {
     if (!user) {
       return res.status(404).json({ error: "User not found." });
     }
-    res.json({ user });
+    res.json({
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        dob: user.dob || "",
+      },
+    });
   } catch (error) {
     console.error("Auth me error:", error);
     res.status(500).json({ error: "Server error fetching user profile." });

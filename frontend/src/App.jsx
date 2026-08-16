@@ -38,10 +38,8 @@ const freshConversation = () => ({
 });
 
 
-// Determine backend API URL: always use localhost in development mode
-const API_BASE_URL = import.meta.env.DEV
-  ? "http://localhost:5000"
-  : (import.meta.env.VITE_API_URL || "http://localhost:5000");
+// Determine backend API URL: supports VITE_API_URL, VITE_BACKEND_URL, localhost in dev, or relative path in production
+const API_BASE_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_BACKEND_URL || (import.meta.env.DEV ? "http://localhost:5000" : "");
 
 function App() {
   // ── Auth & Profile State ───────────────────────────────────────────────────
@@ -58,12 +56,31 @@ function App() {
   const [user, setUser] = useState(() => {
     try {
       const saved = localStorage.getItem("user");
+      const loginTime = localStorage.getItem("authLoginTime");
+      if (saved && loginTime) {
+        const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+        if (Date.now() - parseInt(loginTime, 10) > sevenDaysMs) {
+          return null;
+        }
+      }
       return saved ? JSON.parse(saved) : null;
     } catch { return null; }
   });
+
   const [authToken, setAuthToken] = useState(() => {
     try {
-      return localStorage.getItem("authToken") || null;
+      const token = localStorage.getItem("authToken");
+      const loginTime = localStorage.getItem("authLoginTime");
+      if (token && loginTime) {
+        const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+        if (Date.now() - parseInt(loginTime, 10) > sevenDaysMs) {
+          localStorage.removeItem("user");
+          localStorage.removeItem("authToken");
+          localStorage.removeItem("authLoginTime");
+          return null;
+        }
+      }
+      return token || null;
     } catch { return null; }
   });
 
@@ -71,12 +88,39 @@ function App() {
     localStorage.setItem("guestSentCount", guestSentCount.toString());
   }, [guestSentCount]);
 
+  useEffect(() => {
+    const fetchUserProfile = async () => {
+      if (!authToken) return;
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/auth/me`, {
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+          },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.user) {
+            setUser(data.user);
+            localStorage.setItem("user", JSON.stringify(data.user));
+          }
+        } else if (res.status === 401 || res.status === 403) {
+          handleLogout();
+        }
+      } catch (err) {
+        console.warn("Server connection offline; preserving signed-in state locally:", err);
+      }
+    };
+    fetchUserProfile();
+  }, [authToken]);
+
   const handleAuthSuccess = (userData, token) => {
     setUser(userData);
     setAuthToken(token);
     setIsLimitReached(false);
+    const now = Date.now().toString();
     localStorage.setItem("user", JSON.stringify(userData));
     localStorage.setItem("authToken", token);
+    localStorage.setItem("authLoginTime", now);
   };
 
   const handleUpdateUser = (updatedUserData) => {
@@ -93,6 +137,7 @@ function App() {
     setIsLimitReached(false);
     localStorage.removeItem("user");
     localStorage.removeItem("authToken");
+    localStorage.removeItem("authLoginTime");
   };
 
   // ── Dark mode ──────────────────────────────────────────────────────────────

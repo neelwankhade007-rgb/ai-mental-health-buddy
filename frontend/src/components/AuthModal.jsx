@@ -39,8 +39,8 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, isLimitReach
     const payload = mode === "signup" ? { name, email, password, dob } : { email, password };
 
     try {
-      // Determine backend URL base (supports both relative or localhost:5000 in dev)
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
+      // Determine backend URL base (supports VITE_API_URL, VITE_BACKEND_URL, localhost in dev, or relative path in production)
+      const backendUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_BACKEND_URL || (import.meta.env.DEV ? "http://localhost:5000" : "");
       const response = await fetch(`${backendUrl}${endpoint}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

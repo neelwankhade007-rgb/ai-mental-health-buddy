@@ -9,11 +9,31 @@ export default function UserProfileModal({ isOpen, onClose, user, authToken, onU
   const [successMsg, setSuccessMsg] = useState("");
 
   useEffect(() => {
-    if (user) {
+    if (isOpen && authToken) {
+      const fetchUserData = async () => {
+        try {
+          const backendUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_BACKEND_URL || (import.meta.env.DEV ? "http://localhost:5000" : "");
+          const res = await fetch(`${backendUrl}/api/auth/me`, {
+            headers: { Authorization: `Bearer ${authToken}` },
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.user) {
+              if (onUpdateUser) onUpdateUser(data.user);
+              setName(data.user.name || "");
+              setDob(data.user.dob || "");
+            }
+          }
+        } catch (err) {
+          console.warn("Could not fetch user data in modal:", err);
+        }
+      };
+      fetchUserData();
+    } else if (user) {
       setName(user.name || "");
       setDob(user.dob || "");
     }
-  }, [user]);
+  }, [isOpen, authToken, user]);
 
   if (!isOpen) return null;
 
@@ -33,7 +53,7 @@ export default function UserProfileModal({ isOpen, onClose, user, authToken, onU
     setLoading(true);
 
     try {
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
+          const backendUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_BACKEND_URL || (import.meta.env.DEV ? "http://localhost:5000" : "");
       const headers = { "Content-Type": "application/json" };
       if (authToken) {
         headers["Authorization"] = `Bearer ${authToken}`;
