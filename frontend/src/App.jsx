@@ -577,6 +577,7 @@ function App() {
           setIsDarkMode={setIsDarkMode}
           user={user}
           onOpenAuthModal={() => setAuthModalOpen(true)}
+          onOpenProfileModal={() => setProfileModalOpen(true)}
           onLogout={handleLogout}
         />
 

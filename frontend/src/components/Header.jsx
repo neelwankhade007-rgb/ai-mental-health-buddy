@@ -11,6 +11,7 @@ export default function Header({
   setIsDarkMode,
   user,
   onOpenAuthModal,
+  onOpenProfileModal,
   onLogout,
 }) {
   return (
@@ -75,10 +76,14 @@ export default function Header({
         {/* User Auth Control */}
         {user ? (
           <div className="flex items-center gap-1.5 pl-1.5 border-l border-gray-200 dark:border-white/10">
-            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-violet-100/70 dark:bg-violet-950/60 border border-violet-200 dark:border-violet-500/30 text-xs font-semibold text-violet-800 dark:text-violet-200">
+            <button
+              onClick={() => onOpenProfileModal && onOpenProfileModal()}
+              className="flex items-center gap-2 px-3 py-1 rounded-full bg-violet-100/70 hover:bg-violet-200/80 dark:bg-violet-950/60 dark:hover:bg-violet-900/80 border border-violet-200 dark:border-violet-500/30 text-xs font-semibold text-violet-800 dark:text-violet-200 transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-2xs"
+              title="View & Edit Profile"
+            >
               <UserIcon className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
               <span className="max-w-[100px] truncate">{user.name || user.email}</span>
-            </div>
+            </button>
             <button
               onClick={onLogout}
               className="p-1.5 rounded-full hover:bg-red-50 dark:hover:bg-red-950/50 text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
