@@ -47,16 +47,18 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, isLimitReach
         body: JSON.stringify(payload),
       });
 
-      let data;
+      let data = {};
       const contentType = response.headers.get("content-type");
       if (contentType && contentType.includes("application/json")) {
         data = await response.json();
       } else {
-        throw new Error(`Server returned ${response.status}. Please check backend server.`);
+        const text = await response.text();
+        const cleanedText = text.replace(/<[^>]*>/g, "").trim().slice(0, 150);
+        data = { error: cleanedText || `Server error (${response.status})` };
       }
 
       if (!response.ok) {
-        throw new Error(data.error || "Authentication failed. Please check your credentials.");
+        throw new Error(data.error || `Authentication failed (${response.status}).`);
       }
 
       setSuccessMsg(data.message || "Success!");

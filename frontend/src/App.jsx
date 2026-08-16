@@ -138,6 +138,11 @@ function App() {
     localStorage.removeItem("user");
     localStorage.removeItem("authToken");
     localStorage.removeItem("authLoginTime");
+    localStorage.removeItem("conversations");
+    localStorage.removeItem("activeConversationId");
+    const fresh = freshConversation();
+    setConversations([fresh]);
+    setActiveId(fresh.id);
   };
 
   // ── Dark mode ──────────────────────────────────────────────────────────────
@@ -269,17 +274,24 @@ function App() {
   // ── Conversations ──────────────────────────────────────────────────────────
   const [conversations, setConversations] = useState(() => {
     try {
-      const saved = localStorage.getItem("conversations");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      const savedUser = localStorage.getItem("user");
+      // Only restore saved conversations if a registered user session exists
+      if (savedUser) {
+        const saved = localStorage.getItem("conversations");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
       }
     } catch { /* ignore invalid saved state */ }
     return [freshConversation()];
   });
 
   const [activeId, setActiveId] = useState(() => {
-    try { return localStorage.getItem("activeConversationId") || null; }
+    try {
+      const savedUser = localStorage.getItem("user");
+      return savedUser ? localStorage.getItem("activeConversationId") || null : null;
+    }
     catch { return null; }
   });
 
@@ -288,13 +300,22 @@ function App() {
     if (!valid) setActiveId(conversations[0]?.id ?? null);
   }, [conversations, activeId]);
 
+  // Persist conversations to localStorage ONLY when user is signed in
   useEffect(() => {
-    localStorage.setItem("conversations", JSON.stringify(conversations));
-  }, [conversations]);
+    if (user) {
+      localStorage.setItem("conversations", JSON.stringify(conversations));
+    } else {
+      localStorage.removeItem("conversations");
+    }
+  }, [conversations, user]);
 
   useEffect(() => {
-    if (activeId) localStorage.setItem("activeConversationId", activeId);
-  }, [activeId]);
+    if (user && activeId) {
+      localStorage.setItem("activeConversationId", activeId);
+    } else {
+      localStorage.removeItem("activeConversationId");
+    }
+  }, [activeId, user]);
 
   const activeConversation = conversations.find((c) => c.id === activeId);
   const messages = useMemo(() => activeConversation?.messages ?? [], [activeConversation?.messages]);

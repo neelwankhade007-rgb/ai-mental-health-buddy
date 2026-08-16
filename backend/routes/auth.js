@@ -1,6 +1,7 @@
 import express from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 import { User } from "../models/User.js";
 import { protect } from "../middleware/authMiddleware.js";
 
@@ -17,6 +18,12 @@ const generateToken = (id, email) => {
 // @access  Public
 router.post("/signup", async (req, res) => {
   try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({
+        error: "Database not connected. Please verify backend MONGODB_URI & Atlas Network IP Access settings.",
+      });
+    }
+
     const { name, email, password, dob } = req.body;
 
     if (!name || !email || !password || !dob) {
@@ -58,7 +65,14 @@ router.post("/signup", async (req, res) => {
     });
   } catch (error) {
     console.error("Signup error:", error);
-    res.status(500).json({ error: "Server error during registration. Please try again." });
+    if (error.code === 11000) {
+      return res.status(400).json({ error: "An account with this email address already exists." });
+    }
+    if (error.name === "ValidationError") {
+      const messages = Object.values(error.errors || {}).map((e) => e.message);
+      return res.status(400).json({ error: messages.join(", ") || "Invalid user data." });
+    }
+    res.status(500).json({ error: error.message || "Server error during registration. Please try again." });
   }
 });
 

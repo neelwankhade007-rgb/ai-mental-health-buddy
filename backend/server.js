@@ -6,11 +6,13 @@ import dns from "dns";
 import OpenAI from "openai";
 import authRouter from "./routes/auth.js";
 
-// Fix Node.js Windows SRV DNS resolution issues for MongoDB Atlas
-try {
-  dns.setServers(["8.8.8.8", "1.1.1.1"]);
-} catch (e) {
-  console.warn("DNS custom servers fallback warning:", e.message);
+// Fix Node.js Windows SRV DNS resolution issues for MongoDB Atlas (Windows only)
+if (process.platform === "win32") {
+  try {
+    dns.setServers(["8.8.8.8", "1.1.1.1"]);
+  } catch (e) {
+    console.warn("DNS custom servers fallback warning:", e.message);
+  }
 }
 
 dotenv.config();
