@@ -15,13 +15,29 @@ const userSchema = new mongoose.Schema({
   },
   password: {
     type: String,
-    required: [true, "Password is required"],
+    required: function () {
+      return this.authProvider !== "google";
+    },
     minlength: 6,
   },
   dob: {
     type: String,
-    required: [true, "Date of Birth (DOB) is required"],
+    default: "",
     trim: true,
+  },
+  googleId: {
+    type: String,
+    unique: true,
+    sparse: true,
+  },
+  avatar: {
+    type: String,
+    default: "",
+  },
+  authProvider: {
+    type: String,
+    enum: ["local", "google"],
+    default: "local",
   },
   createdAt: {
     type: Date,

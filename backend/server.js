@@ -35,11 +35,23 @@ if (mongoURI) {
 // Routes
 app.use("/api/auth", authRouter);
 
-app.get("/api/health", (req, res) => {
-  res.json({
-    status: "ok",
-    dbConnected: mongoose.connection.readyState === 1,
-  });
+app.get("/api/health", async (req, res) => {
+  try {
+    const dbConnected = mongoose.connection.readyState === 1;
+    if (dbConnected) {
+      await mongoose.connection.db.admin().ping();
+    }
+    res.json({
+      status: "ok",
+      dbConnected,
+    });
+  } catch (err) {
+    res.status(503).json({
+      status: "error",
+      dbConnected: false,
+      error: err.message,
+    });
+  }
 });
 
 const openai = new OpenAI({

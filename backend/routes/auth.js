@@ -2,16 +2,27 @@ import express from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
+import { OAuth2Client } from "google-auth-library";
 import { User } from "../models/User.js";
 import { protect } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
+const googleClient = new OAuth2Client();
 
 const generateToken = (id, email) => {
   return jwt.sign({ id, email }, process.env.JWT_SECRET || "vibe_catcher_secret_key", {
     expiresIn: "7d",
   });
 };
+
+const formatUser = (user) => ({
+  id: user._id,
+  name: user.name,
+  email: user.email,
+  dob: user.dob || "",
+  avatar: user.avatar || "",
+  authProvider: user.authProvider || "local",
+});
 
 // @route   POST /api/auth/signup
 // @desc    Register a new user
@@ -54,12 +65,7 @@ router.post("/signup", async (req, res) => {
     const token = generateToken(user._id, user.email);
 
     res.status(201).json({
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        dob: user.dob || "",
-      },
+      user: formatUser(user),
       token,
       message: "Account created successfully! 🎉",
     });
@@ -92,6 +98,10 @@ router.post("/login", async (req, res) => {
       return res.status(400).json({ error: "Invalid email or password." });
     }
 
+    if (!user.password) {
+      return res.status(400).json({ error: "This account uses Google Sign-In. Please continue with Google." });
+    }
+
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       return res.status(400).json({ error: "Invalid email or password." });
@@ -100,12 +110,7 @@ router.post("/login", async (req, res) => {
     const token = generateToken(user._id, user.email);
 
     res.json({
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        dob: user.dob || "",
-      },
+      user: formatUser(user),
       token,
       message: "Welcome back! 👋",
     });
@@ -125,12 +130,7 @@ router.get("/me", protect, async (req, res) => {
       return res.status(404).json({ error: "User not found." });
     }
     res.json({
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        dob: user.dob || "",
-      },
+      user: formatUser(user),
     });
   } catch (error) {
     console.error("Auth me error:", error);
@@ -155,17 +155,89 @@ router.put("/profile", protect, async (req, res) => {
     await user.save();
 
     res.json({
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        dob: user.dob || "",
-      },
+      user: formatUser(user),
       message: "Profile updated successfully! ✨",
     });
   } catch (error) {
     console.error("Profile update error:", error);
     res.status(500).json({ error: "Server error updating user profile." });
+  }
+});
+
+// @route   POST /api/auth/google
+// @desc    Authenticate or register user via Google ID token
+// @access  Public
+router.post("/google", async (req, res) => {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({
+        error: "Database not connected. Please verify backend MONGODB_URI & Atlas Network IP Access settings.",
+      });
+    }
+
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) {
+      return res.status(500).json({
+        error: "Google OAuth is not configured on the server (missing GOOGLE_CLIENT_ID).",
+      });
+    }
+
+    const { credential } = req.body;
+    if (!credential) {
+      return res.status(400).json({ error: "Missing Google credential token." });
+    }
+
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: clientId,
+    });
+
+    const payload = ticket.getPayload();
+    if (!payload || !payload.email || !payload.email_verified) {
+      return res.status(401).json({ error: "Google account email is not verified." });
+    }
+
+    const email = payload.email.toLowerCase();
+    const googleId = payload.sub;
+    const name = payload.name || email.split("@")[0];
+    const avatar = payload.picture || "";
+
+    let user = await User.findOne({ $or: [{ googleId }, { email }] });
+
+    if (user) {
+      let updated = false;
+      if (!user.googleId) {
+        user.googleId = googleId;
+        updated = true;
+      }
+      if (!user.avatar && avatar) {
+        user.avatar = avatar;
+        updated = true;
+      }
+      if (updated) {
+        await user.save();
+      }
+    } else {
+      user = await User.create({
+        name,
+        email,
+        googleId,
+        avatar,
+        authProvider: "google",
+        dob: "",
+      });
+    }
+
+    const token = generateToken(user._id, user.email);
+
+    res.json({
+      user: formatUser(user),
+      token,
+      message: "Signed in with Google! 🎉",
+    });
+  } catch (error) {
+    console.error("Google auth error:", error);
+    res.status(401).json({ error: "Google authentication failed. Please try again." });
   }
 });
 

@@ -1,5 +1,9 @@
 import React, { useState } from "react";
+import { GoogleLogin } from "@react-oauth/google";
 import { X, Lock, Mail, User, Calendar, Eye, EyeOff, LogIn, UserPlus, Sparkles, CheckCircle2, AlertCircle } from "lucide-react";
+
+const getBackendUrl = () =>
+  import.meta.env.VITE_API_URL || import.meta.env.VITE_BACKEND_URL || (import.meta.env.DEV ? "http://localhost:5000" : "");
 
 export default function AuthModal({ isOpen, onClose, onAuthSuccess, isLimitReached = false }) {
   const [mode, setMode] = useState(isLimitReached ? "signup" : "login"); // "login" | "signup"
@@ -29,6 +33,45 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, isLimitReach
     resetForm();
   };
 
+  const hasGoogleClientId = Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID);
+
+  const completeAuth = (data) => {
+    setSuccessMsg(data.message || "Success!");
+    if (onAuthSuccess) {
+      onAuthSuccess(data.user, data.token);
+    }
+
+    setTimeout(() => {
+      resetForm();
+      onClose();
+    }, 1200);
+  };
+
+  const handleGoogleSuccess = async (credentialResponse) => {
+    setError("");
+    setSuccessMsg("");
+    setLoading(true);
+
+    try {
+      const response = await fetch(`${getBackendUrl()}/api/auth/google`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credential: credentialResponse.credential }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || `Google authentication failed (${response.status}).`);
+      }
+
+      completeAuth(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
@@ -39,9 +82,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, isLimitReach
     const payload = mode === "signup" ? { name, email, password, dob } : { email, password };
 
     try {
-      // Determine backend URL base (supports VITE_API_URL, VITE_BACKEND_URL, localhost in dev, or relative path in production)
-      const backendUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_BACKEND_URL || (import.meta.env.DEV ? "http://localhost:5000" : "");
-      const response = await fetch(`${backendUrl}${endpoint}`, {
+      const response = await fetch(`${getBackendUrl()}${endpoint}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -61,15 +102,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, isLimitReach
         throw new Error(data.error || `Authentication failed (${response.status}).`);
       }
 
-      setSuccessMsg(data.message || "Success!");
-      if (onAuthSuccess) {
-        onAuthSuccess(data.user, data.token);
-      }
-
-      setTimeout(() => {
-        resetForm();
-        onClose();
-      }, 1200);
+      completeAuth(data);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -261,6 +294,27 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, isLimitReach
               </>
             )}
           </button>
+
+          {hasGoogleClientId && (
+            <>
+              <div className="flex items-center gap-3 pt-1">
+                <div className="h-px flex-1 bg-gray-200 dark:bg-white/10" />
+                <span className="text-[11px] font-medium text-gray-400">or</span>
+                <div className="h-px flex-1 bg-gray-200 dark:bg-white/10" />
+              </div>
+
+              <div className="flex justify-center">
+                <GoogleLogin
+                  onSuccess={handleGoogleSuccess}
+                  onError={() => setError("Google sign-in was cancelled or failed. Please try again.")}
+                  shape="pill"
+                  size="large"
+                  text={mode === "signup" ? "signup_with" : "continue_with"}
+                  width="320"
+                />
+              </div>
+            </>
+          )}
         </form>
       </div>
     </div>
