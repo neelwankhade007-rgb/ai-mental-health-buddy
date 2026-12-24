@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Smile, Mic, MicOff, Send, X, Cpu, ChevronUp, Check } from "lucide-react";
+import { Smile, Mic, MicOff, Send, X, Cpu, ChevronUp, Check, Globe } from "lucide-react";
+import { LANGUAGE_OPTIONS } from "../config/settingsOptions";
 
 const EMOJI_LIST = [
   "😊", "😄", "✨", "🌸", "💜", "💛", "🥺", "😌",
@@ -10,8 +11,7 @@ const EMOJI_LIST = [
 const MODEL_OPTIONS = [
   { id: "openai/gpt-oss-120b", name: "GPT OSS 120B", desc: "Deep & High Intelligence", icon: "✨" },
   { id: "openai/gpt-oss-20b", name: "GPT OSS 20B", desc: "Fast & Lightweight", icon: "⚡" },
-  { id: "qwen/qwen3.6-27b", name: "Qwen 3.6 27B", desc: "Balanced Reasoning", icon: "🧠" },
-  { id: "groq/compound", name: "Groq Compound", desc: "Compound Engine", icon: "🚀" },
+  { id: "qwen/qwen3.8-27b", name: "Qwen 3.8 27B", desc: "Balanced Reasoning", icon: "🧠" },
 ];
 
 const formatSpeechQuestion = (text) => {
@@ -39,20 +39,90 @@ export default function InputBar({
   loading,
   sendMessage,
   selectedModel = "openai/gpt-oss-120b",
-  setSelectedModel
+  setSelectedModel,
+  language = "auto",
+  setLanguage,
 }) {
 
 
 
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showModelPicker, setShowModelPicker] = useState(false);
+  const [showLanguagePicker, setShowLanguagePicker] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef(null);
   const silenceTimerRef = useRef(null);
   const voiceBaseTextRef = useRef("");
   const textareaRef = useRef(null);
+  const modelPickerRef = useRef(null);
+  const languagePickerRef = useRef(null);
+  const wasLoadingRef = useRef(loading);
+
+  // Close model/language picker when clicking outside or pressing Escape
+  useEffect(() => {
+    if (!showModelPicker && !showLanguagePicker) return;
+    const handleClickOutside = (event) => {
+      if (modelPickerRef.current && !modelPickerRef.current.contains(event.target)) {
+        setShowModelPicker(false);
+      }
+      if (languagePickerRef.current && !languagePickerRef.current.contains(event.target)) {
+        setShowLanguagePicker(false);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setShowModelPicker(false);
+        setShowLanguagePicker(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showModelPicker, showLanguagePicker]);
+
+  // Refocus textarea on mount and automatically once a response finishes
+  useEffect(() => {
+    if (!loading) {
+      textareaRef.current?.focus();
+    }
+    wasLoadingRef.current = loading;
+  }, [loading]);
+
+  // Type anywhere on the chat window to start typing directly in the input bar
+  useEffect(() => {
+    const handleGlobalKeyDown = (event) => {
+      if (loading || showModelPicker || showLanguagePicker || showEmojiPicker) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key.length !== 1) return;
+
+      const active = document.activeElement;
+      if (
+        active &&
+        (active.tagName === "INPUT" ||
+          active.tagName === "TEXTAREA" ||
+          active.tagName === "SELECT" ||
+          active.isContentEditable)
+      ) {
+        return;
+      }
+
+      // Skip if a modal backdrop is open (Settings, Auth, Profile)
+      if (document.querySelector(".fixed.inset-0.z-50")) {
+        return;
+      }
+
+      textareaRef.current?.focus();
+    };
+
+    window.addEventListener("keydown", handleGlobalKeyDown);
+    return () => window.removeEventListener("keydown", handleGlobalKeyDown);
+  }, [loading, showModelPicker, showLanguagePicker, showEmojiPicker]);
 
   const currentModelObj = MODEL_OPTIONS.find(m => m.id === selectedModel) || MODEL_OPTIONS[0];
+  const currentLanguageObj = LANGUAGE_OPTIONS.find(l => l.value === language) || LANGUAGE_OPTIONS[0];
 
   const clearSilenceTimer = () => {
     if (silenceTimerRef.current) {
@@ -195,12 +265,62 @@ export default function InputBar({
 
           {/* Action icons & Model Pill Selector */}
           <div className="flex items-center gap-1.5 text-[#71717A] dark:text-gray-400">
+            {/* Language Selector Pill inside InputBar */}
+            <div className="relative" ref={languagePickerRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLanguagePicker((prev) => !prev);
+                  setShowModelPicker(false);
+                  setShowEmojiPicker(false);
+                }}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-white/5 dark:hover:bg-white/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-white/10 text-xs font-semibold transition-all shadow-2xs"
+                title="Select Reply Language"
+              >
+                <Globe className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span className="hidden sm:inline font-medium text-[11px]">
+                  {currentLanguageObj.value === "auto" ? "Auto" : currentLanguageObj.label.split(" ")[0]}
+                </span>
+                <ChevronUp className={`w-3 h-3 text-emerald-400 transition-transform ${showLanguagePicker ? "rotate-180" : ""}`} />
+              </button>
+
+              {showLanguagePicker && (
+                <div className="absolute bottom-full mb-3 right-0 z-50 w-60 p-2 bg-white dark:bg-[#18142a] border border-[#E7E7EF] dark:border-white/10 rounded-2xl shadow-xl space-y-0.5 max-h-72 overflow-y-auto animate-fadeIn">
+                  <div className="px-2.5 py-1.5 border-b border-gray-100 dark:border-white/5 flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Reply Language</span>
+                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">Script + Roman</span>
+                  </div>
+                  {LANGUAGE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        if (setLanguage) setLanguage(opt.value);
+                        setShowLanguagePicker(false);
+                      }}
+                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left text-xs transition-all ${
+                        language === opt.value
+                          ? "bg-emerald-50 dark:bg-emerald-900/30 text-emerald-900 dark:text-white font-semibold border border-emerald-200 dark:border-emerald-500/30"
+                          : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white"
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      {language === opt.value && (
+                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* Model Selector Pill inside InputBar */}
-            <div className="relative">
+            <div className="relative" ref={modelPickerRef}>
               <button
                 type="button"
                 onClick={() => {
                   setShowModelPicker((prev) => !prev);
+                  setShowLanguagePicker(false);
                   setShowEmojiPicker(false);
                 }}
                 className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-violet-50 hover:bg-violet-100 dark:bg-white/5 dark:hover:bg-white/10 text-violet-700 dark:text-violet-300 border border-violet-200/80 dark:border-white/10 text-xs font-semibold transition-all shadow-2xs"
