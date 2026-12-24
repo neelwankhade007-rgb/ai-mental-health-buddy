@@ -8,6 +8,19 @@ import SettingsModal from "./components/SettingsModal";
 import AuthModal from "./components/AuthModal";
 import UserProfileModal from "./components/UserProfileModal";
 import { analyzeMoodAndIntensity } from "./components/MoodEngine";
+import { useSettings } from "./hooks/useSettings";
+import {
+  buildChatBody,
+  clearServerSession,
+  getSessionId,
+  resetSessionId,
+} from "./lib/session";
+
+const FONT_SIZE_CLASS_MAP = {
+  small: "text-[14px]",
+  medium: "text-[16px]",
+  large: "text-[18px]",
+};
 
 const generateId = () =>
   Math.random().toString(36).substring(2) + Date.now().toString(36);
@@ -145,18 +158,23 @@ function App() {
     setActiveId(fresh.id);
   };
 
-  // ── Dark mode ──────────────────────────────────────────────────────────────
-  const [isDarkMode, setIsDarkMode] = useState(() => {
-    try {
-      const s = localStorage.getItem("darkMode");
-      return s !== null ? JSON.parse(s) : false;
-    } catch { return false; }
-  });
+  // ── Settings & Session State ───────────────────────────────────────────────
+  const { settings, update } = useSettings();
+  const {
+    isDarkMode,
+    moodDetectionEnabled,
+    selectedModel,
+    sensitivity,
+    fontSize,
+  } = settings;
+  const setIsDarkMode = (val) => update("isDarkMode", val);
+  const setMoodDetectionEnabled = (val) => update("moodDetectionEnabled", val);
+  const setSelectedModel = (val) => update("selectedModel", val);
+  const [sessionId, setSessionId] = useState(getSessionId);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", isDarkMode);
-    localStorage.setItem("darkMode", JSON.stringify(isDarkMode));
-  }, [isDarkMode]);
+    document.documentElement.classList.toggle("dark", settings.isDarkMode);
+  }, [settings.isDarkMode]);
 
   // ── Warmup Ping on Load ────────────────────────────────────────────────────
   useEffect(() => {
@@ -208,52 +226,18 @@ function App() {
     });
   };
 
-  const [moodDetectionEnabled, setMoodDetectionEnabled] = useState(() => {
-    try {
-      const s = localStorage.getItem("moodDetectionEnabled");
-      return s !== null ? JSON.parse(s) : true;
-    } catch { return true; }
-  });
-
-  useEffect(() => {
-    localStorage.setItem("moodDetectionEnabled", JSON.stringify(moodDetectionEnabled));
-  }, [moodDetectionEnabled]);
-
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  // Settings State & Persistence
-  const [selectedModel, setSelectedModel] = useState(() => {
-    try { return localStorage.getItem("setting_selectedModel") || "openai/gpt-oss-120b"; } catch { return "openai/gpt-oss-120b"; }
-  });
-
-
-
-  const [sensitivity, setSensitivity] = useState(() => {
-    try { return localStorage.getItem("setting_sensitivity") || "Medium"; } catch { return "Medium"; }
-  });
-  const [aiTone, setAiTone] = useState(() => {
-    try { return localStorage.getItem("setting_aiTone") || "Empathetic & Supportive"; } catch { return "Empathetic & Supportive"; }
-  });
-  const [fontSize, setFontSize] = useState(() => {
-    try { return localStorage.getItem("setting_fontSize") || "medium"; } catch { return "medium"; }
-  });
-  const [language, setLanguage] = useState(() => {
-    try { return localStorage.getItem("setting_language") || "en"; } catch { return "en"; }
-  });
-
-  useEffect(() => { localStorage.setItem("setting_selectedModel", selectedModel); }, [selectedModel]);
-  useEffect(() => { localStorage.setItem("setting_sensitivity", sensitivity); }, [sensitivity]);
-  useEffect(() => { localStorage.setItem("setting_aiTone", aiTone); }, [aiTone]);
-  useEffect(() => { localStorage.setItem("setting_fontSize", fontSize); }, [fontSize]);
-  useEffect(() => { localStorage.setItem("setting_language", language); }, [language]);
-
-
-  const clearAllData = () => {
+  async function handleClearAll() {
+    await clearServerSession(API_BASE_URL, sessionId);
+    localStorage.removeItem("conversations");
+    localStorage.removeItem("activeConversationId");
     const conv = freshConversation();
     setConversations([conv]);
     setActiveId(conv.id);
-    localStorage.removeItem("conversations");
-  };
+    resetSessionId();
+    window.location.reload();
+  }
 
   useEffect(() => {
     const handleResize = () => {
@@ -346,6 +330,7 @@ function App() {
     const conv = freshConversation();
     setConversations((prev) => [conv, ...prev]);
     setActiveId(conv.id);
+    setSessionId(resetSessionId());
     setInput("");
     if (window.innerWidth < 1024) {
       setSidebarOpen(false);
@@ -412,18 +397,6 @@ function App() {
     });
 
     try {
-      const history = messages.filter((m) => !m.loading && !m.streaming);
-      
-      let systemContext = "";
-      if (moodDetectionEnabled) {
-        const detectedCurr = instantMoodState.currentEmotion || instantMoodState.currentMood || "Neutral";
-        const detectedBase = instantMoodState.baselineMood || "Neutral";
-        const currConf = instantMoodState.confidences?.[detectedCurr] || 0;
-        systemContext = `Mood Detection Active: Current Emotion="${detectedCurr}" (${currConf}%), Baseline="${detectedBase}". AI Persona Style="${aiTone}". Note: If user uses bad words or cuss words, mirror their tone naturally with friendly slang, BUT if the user sets a boundary about cussing/gali (e.g., "gali mat de", "don't cuss", "itna gali kyu diya"), strictly do not use any bad words and apologize warmly.`;
-      } else {
-        systemContext = `AI Persona Style="${aiTone}". Note: If the user sets a boundary about cussing/gali (e.g., "gali mat de", "don't cuss"), strictly do not use any bad words.`;
-      }
-
       const headers = { "Content-Type": "application/json" };
       if (authToken) {
         headers["Authorization"] = `Bearer ${authToken}`;
@@ -432,7 +405,7 @@ function App() {
       const res = await fetch(`${API_BASE_URL}/chat`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ message: userInput, systemContext, history, model: selectedModel }),
+        body: JSON.stringify(buildChatBody({ message: userInput, sessionId, settings })),
         signal: abortControllerRef.current.signal
       });
 
@@ -467,7 +440,7 @@ function App() {
               const a = event.analytics;
 
               // EMA Momentum Smoothing (prevents instant snapping)
-              const alpha = sensitivity === "Low" ? 0.35 : (sensitivity === "High" ? 0.85 : 0.55);
+              const alpha = sensitivity === "low" ? 0.35 : (sensitivity === "high" ? 0.85 : 0.55);
               const prevV = currentMoodState?.valenceScore ?? 50;
               const prevA = currentMoodState?.arousalScore ?? 50;
 
@@ -507,7 +480,7 @@ function App() {
                 textChunk = textChunk.replace(/^\s*REPLY:\s*/i, "");
               }
               finalReply += textChunk;
-              
+
               updateConversation(activeId, (c) => ({
                 messages: c.messages.map((m) =>
                   m.id === streamingMsgId
@@ -647,15 +620,17 @@ function App() {
           onLogout={handleLogout}
         />
 
-        <ChatArea
-          messages={messages}
-          loading={loading}
-          affirmation={affirmation}
-          quickPrompts={quickPrompts}
-          sendQuickPrompt={sendQuickPrompt}
-          chatEndRef={chatEndRef}
-          fontSize={fontSize}
-        />
+        <div className={`flex-1 flex flex-col min-h-0 ${FONT_SIZE_CLASS_MAP[fontSize] || FONT_SIZE_CLASS_MAP.medium}`}>
+          <ChatArea
+            messages={messages}
+            loading={loading}
+            affirmation={affirmation}
+            quickPrompts={quickPrompts}
+            sendQuickPrompt={sendQuickPrompt}
+            chatEndRef={chatEndRef}
+            fontSize={fontSize}
+          />
+        </div>
 
         <InputBar
           input={input}
@@ -664,6 +639,8 @@ function App() {
           sendMessage={sendMessage}
           selectedModel={selectedModel}
           setSelectedModel={setSelectedModel}
+          language={settings.language}
+          setLanguage={(val) => update("language", val)}
         />
 
       </div>
@@ -675,23 +652,11 @@ function App() {
       />
 
       <SettingsModal
-        settingsOpen={settingsOpen}
-        setSettingsOpen={setSettingsOpen}
-        isDarkMode={isDarkMode}
-        setIsDarkMode={setIsDarkMode}
-        moodDetectionEnabled={moodDetectionEnabled}
-        setMoodDetectionEnabled={setMoodDetectionEnabled}
-        selectedModel={selectedModel}
-        setSelectedModel={setSelectedModel}
-        sensitivity={sensitivity}
-        setSensitivity={setSensitivity}
-        aiTone={aiTone}
-        setAiTone={setAiTone}
-        fontSize={fontSize}
-        setFontSize={setFontSize}
-        language={language}
-        setLanguage={setLanguage}
-        clearAllData={clearAllData}
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        update={update}
+        onClearAll={handleClearAll}
       />
 
       <AuthModal
@@ -713,4 +678,4 @@ function App() {
   );
 }
 
-export default App;
+export default App;

@@ -27,3 +27,6 @@ npm start
 cd frontend
 npm install
 npm run dev
+
+## Notes on Session Deletion
+`DELETE /api/session/:sessionId` validates that `sessionId` is a UUID and deletes the matching session from MongoDB. Anyone who possesses the `sessionId` can delete that session; this is acceptable for now because the ID is a random UUID stored only in the user's browser, but it should move to per-user authentication in the future.
